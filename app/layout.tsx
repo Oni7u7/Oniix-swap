@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
-import { Providers } from "./providers";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -19,15 +18,20 @@ export const metadata: Metadata = {
   description: "Swap tokens en Ethereum, Base, Optimism, Polygon y Arbitrum vía Uniswap",
 };
 
+/**
+ * Layout raíz mínimo: fuentes y estilos globales. Los providers de wallet viven en
+ * app/swap/layout.tsx para que la landing (/) no cargue wagmi ni RainbowKit.
+ * suppressHydrationWarning: la landing fija data-motion en <html> con un script inline
+ * antes de hidratar (preferencia de movimiento reducido sin parpadeo).
+ */
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html
       lang="es"
+      suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col">
-        <Providers>{children}</Providers>
-      </body>
+      <body className="min-h-full flex flex-col">{children}</body>
     </html>
   );
 }

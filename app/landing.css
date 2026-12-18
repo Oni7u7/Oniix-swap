@@ -1,0 +1,1275 @@
+/* ==========================================================================
+   Oniix Swap · landing
+   Fuente de verdad del diseño: DESIGN-BRIEF.md (§7 dirección de arte, §4 motor).
+   Todo cuelga de .ox / .ox-* para no filtrarse a /swap (que usa Tailwind).
+   Constante: el estrato. Bandas de 1 px agrupadas de 5 en 5; el 4.º estrato
+   es la veta de cornalina (accent).
+   ========================================================================== */
+
+html:has(.ox),
+html:has(.ox) body {
+  background: #0a0a0b;
+  color-scheme: dark;
+}
+html:has(.ox) {
+  scroll-behavior: smooth;
+}
+html[data-motion="reduced"]:has(.ox) {
+  scroll-behavior: auto;
+}
+
+/* ---------- 1. Tokens ---------- */
+.ox {
+  /* Roles de color. Contraste (WCAG 2.x, contraste.mjs):
+     fg/bg 16.49 · muted/bg 6.80 · muted/surface 6.32 · accent/bg 6.96 · on-accent/accent 6.96 */
+  --bg: #0a0a0b;
+  --fg: #eeeae2;
+  --muted: #9b978f;
+  --surface: #141416;
+  --line: rgba(238, 234, 226, 0.12);
+  --line-strong: rgba(238, 234, 226, 0.28);
+  --accent: #ff6a3d;
+  --on-accent: #0a0a0b;
+
+  --font-sans: var(--font-geist-sans), system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+
+  /* Escala fluida (rem de piso para que crezca con el zoom) */
+  /* La línea más ancha del titular ("Cambia cbBTC") mide ≈6.15em: nunca más ancha que el área útil */
+  --fs-display: min(clamp(2.75rem, 1rem + 10.4vw, 12rem), (100vw - 2 * var(--margin)) / 6.4);
+  --fs-h2: clamp(2.25rem, 1rem + 5.6vw, 7rem);
+  --fs-h3: clamp(1.5rem, 0.9rem + 1.9vw, 2.5rem);
+  --fs-stratum: clamp(2.5rem, 0.8rem + 7.4vw, 9rem);
+  --fs-lead: clamp(1.125rem, 0.85rem + 0.8vw, 1.5rem);
+  --fs-body: clamp(0.9375rem, 0.85rem + 0.3vw, 1.0625rem);
+  --fs-micro: 0.75rem;
+
+  /* Grid 12 / 8 / 4 */
+  --cols: 12;
+  --margin: 40px;
+  --gutter: 20px;
+  --space-sec: clamp(96px, 13vw, 200px);
+
+  /* Motion (máx. 4 curvas, brief §4) */
+  --ease-swap: cubic-bezier(0.7, 0, 0.2, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-hover: cubic-bezier(0.4, 0, 0.2, 1);
+  --dur-swap: 0.9s;
+  --dur-reveal: 0.9s;
+  --dur-hover: 0.35s;
+
+  position: relative;
+  flex: 1;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  font-size: var(--fs-body);
+  line-height: 1.55;
+  overflow-x: clip;
+  -webkit-font-smoothing: antialiased;
+}
+@media (max-width: 1024px) {
+  .ox {
+    --cols: 8;
+    --margin: 24px;
+  }
+}
+@media (max-width: 699px) {
+  .ox {
+    --cols: 4;
+    --margin: 16px;
+    --gutter: 12px;
+  }
+}
+html[data-motion="reduced"] .ox {
+  --dur-swap: 0.01s;
+  --dur-reveal: 0.01s;
+  --dur-hover: 0.01s;
+}
+/* Sin JS: el script inline no corrió, se respeta el SO. */
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion]) .ox {
+    --dur-swap: 0.01s;
+    --dur-reveal: 0.01s;
+    --dur-hover: 0.01s;
+  }
+}
+
+.ox ::selection {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.ox a {
+  color: inherit;
+  text-decoration: none;
+}
+.ox :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+  border-radius: 2px;
+}
+
+/* ---------- 2. Utilidades ---------- */
+.ox-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.ox-skip {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  z-index: 100;
+  padding: 10px 14px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 500;
+  transform: translateY(-200%);
+}
+.ox-skip:focus {
+  transform: none;
+}
+.ox-wrap {
+  padding-inline: var(--margin);
+}
+.ox-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  column-gap: var(--gutter);
+}
+.ox-label {
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  line-height: 1.3;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.ox-label b {
+  font-weight: 400;
+  color: var(--fg);
+}
+.ox-h2 {
+  margin: 0;
+  font-size: var(--fs-h2);
+  font-weight: 500;
+  line-height: 0.95;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+}
+.ox-lead {
+  margin: 0;
+  max-width: 34ch;
+  font-size: var(--fs-lead);
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  color: var(--fg);
+  text-wrap: pretty;
+}
+.ox-muted {
+  color: var(--muted);
+}
+.ox-accent {
+  color: var(--accent);
+}
+
+/* Reveal por líneas con máscara (Reveal.tsx). */
+.ox-line {
+  display: block;
+  overflow: hidden;
+  padding-bottom: 0.08em;
+  margin-bottom: -0.08em;
+}
+.ox-line > span {
+  display: block;
+}
+
+/* Grano: capa fija aparte, sin eventos. */
+.ox-grain {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+  opacity: 0.07;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .93 0 0 0 0 .92 0 0 0 0 .89 0 0 0 1.2 -.35'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* ---------- 3. Hover: rueda de texto (único lenguaje de hover) ---------- */
+.ox-roll {
+  display: inline-flex;
+  overflow: hidden;
+  line-height: 1.2;
+  height: 1.2em;
+  vertical-align: top;
+}
+.ox-roll__in {
+  position: relative;
+  display: inline-block;
+  transition: transform var(--dur-hover) var(--ease-hover);
+}
+/* Separación entre el texto y su copia: que los descendentes (p, g, y) no asomen. */
+.ox-roll__in::after {
+  content: attr(data-text);
+  position: absolute;
+  left: 0;
+  top: calc(100% + 0.3em);
+  white-space: nowrap;
+}
+@media (hover: hover) and (pointer: fine) {
+  .ox-rollhost:hover .ox-roll__in,
+  .ox-rollhost:focus-visible .ox-roll__in {
+    transform: translateY(calc(-100% - 0.3em));
+  }
+}
+
+/* Flecha que se intercambia con su gemela (↗ sale, ↗ entra). */
+.ox-arrow {
+  position: relative;
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  overflow: hidden;
+  line-height: 1;
+}
+.ox-arrow::before,
+.ox-arrow::after {
+  content: "↗";
+  position: absolute;
+  inset: 0;
+  transition: transform var(--dur-hover) var(--ease-hover);
+}
+.ox-arrow::after {
+  transform: translate(-100%, 100%);
+}
+@media (hover: hover) and (pointer: fine) {
+  .ox-rollhost:hover .ox-arrow::before,
+  .ox-rollhost:focus-visible .ox-arrow::before {
+    transform: translate(100%, -100%);
+  }
+  .ox-rollhost:hover .ox-arrow::after,
+  .ox-rollhost:focus-visible .ox-arrow::after {
+    transform: none;
+  }
+}
+.ox-arrow--down::before,
+.ox-arrow--down::after {
+  content: "↓";
+}
+.ox-arrow--down::after {
+  transform: translateY(-100%);
+}
+@media (hover: hover) and (pointer: fine) {
+  .ox-rollhost:hover .ox-arrow--down::before,
+  .ox-rollhost:focus-visible .ox-arrow--down::before {
+    transform: translateY(100%);
+  }
+}
+
+/* ---------- 4. Botones ---------- */
+.ox-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.7em;
+  min-height: 48px;
+  padding: 0 1.25em;
+  border-radius: 2px;
+  font-size: 1rem;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  background: var(--accent);
+  color: var(--on-accent);
+  transition: background-color var(--dur-hover) var(--ease-hover);
+}
+.ox-btn--ghost {
+  background: transparent;
+  color: var(--fg);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+.ox-btn--small {
+  min-height: 40px;
+  padding: 0 1em;
+  font-size: 0.9375rem;
+}
+
+/* ---------- 5. Header ---------- */
+.ox-header {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gutter);
+  padding: 16px var(--margin);
+  transition:
+    transform 0.5s var(--ease-out),
+    background-color 0.4s var(--ease-hover),
+    box-shadow 0.4s var(--ease-hover);
+}
+.ox-header[data-scrolled="true"] {
+  background: rgba(10, 10, 11, 0.72);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  backdrop-filter: blur(14px) saturate(1.2);
+  box-shadow: 0 1px 0 var(--line);
+}
+.ox-header[data-hidden="true"] {
+  transform: translateY(-100%);
+}
+.ox-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 1.25rem;
+  font-weight: 500;
+  letter-spacing: -0.03em;
+}
+.ox-brand svg {
+  width: 22px;
+  height: 22px;
+}
+.ox-nav {
+  display: flex;
+  align-items: center;
+  gap: clamp(16px, 2.4vw, 36px);
+}
+.ox-nav__links {
+  display: flex;
+  gap: clamp(16px, 2.4vw, 36px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.9375rem;
+}
+.ox-nav__links a {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+}
+@media (max-width: 860px) {
+  .ox-nav__links {
+    display: none;
+  }
+}
+
+/* ---------- 6. Hero ---------- */
+.ox-hero {
+  position: relative;
+  display: grid;
+  grid-template-rows: 1fr auto;
+  min-height: 100svh;
+  padding-top: 96px;
+  isolation: isolate;
+}
+.ox-onyx {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+}
+.ox-onyx canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 0.9s var(--ease-out);
+}
+.ox-onyx[data-ready="true"] canvas {
+  opacity: 1;
+}
+/* static: bandas CSS con la misma paleta (sin WebGL2, saveData o fallo). */
+.ox-onyx__fallback {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(90% 70% at 72% 38%, rgba(238, 234, 226, 0.09), transparent 62%),
+    repeating-linear-gradient(
+      174deg,
+      transparent 0 34px,
+      rgba(238, 234, 226, 0.05) 34px 35px,
+      transparent 35px 61px,
+      rgba(238, 234, 226, 0.11) 61px 62px,
+      transparent 62px 97px,
+      rgba(255, 106, 61, 0.14) 97px 98px,
+      transparent 98px 140px
+    ),
+    #0a0a0b;
+}
+.ox-onyx__scrim {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(to top, var(--bg) 0%, rgba(10, 10, 11, 0.86) 22%, rgba(10, 10, 11, 0) 58%),
+    linear-gradient(to right, rgba(10, 10, 11, 0.55), rgba(10, 10, 11, 0) 55%);
+}
+.ox-hero__meta {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--gutter);
+  align-self: start;
+  padding-top: clamp(12px, 3vh, 40px);
+}
+.ox-hero__body {
+  align-self: end;
+  padding-bottom: clamp(24px, 4vh, 48px);
+}
+.ox-hero__title {
+  margin: 0 0 clamp(28px, 5vh, 64px);
+  font-size: var(--fs-display);
+  font-weight: 500;
+  line-height: 0.9;
+  letter-spacing: -0.05em;
+}
+.ox-hero__line {
+  display: flex;
+  align-items: baseline;
+  gap: 0.24em;
+  white-space: nowrap;
+}
+.ox-hero__line--2 {
+  padding-left: clamp(0px, 9vw, 16rem);
+}
+.ox-word {
+  display: inline-block;
+  overflow: hidden;
+  padding-bottom: 0.1em;
+  margin-bottom: -0.1em;
+}
+.ox-word > span {
+  display: inline-block;
+  animation: ox-rise var(--dur-reveal) var(--ease-out) both;
+  animation-delay: var(--d, 0s);
+}
+@keyframes ox-rise {
+  from {
+    transform: translateY(105%);
+  }
+}
+html[data-motion="reduced"] .ox-word > span {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion]) .ox-word > span {
+    animation: none;
+  }
+}
+
+/* Los tokens del titular: se intercambian en arco (HeroSwap.tsx). */
+.ox-slot {
+  position: relative;
+  display: inline-block;
+  will-change: transform;
+}
+.ox-slot__mask {
+  position: relative;
+  display: inline-block;
+  overflow: hidden;
+  padding-bottom: 0.1em;
+  margin-bottom: -0.1em;
+  vertical-align: bottom;
+}
+.ox-slot__txt {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-weight: 400;
+  letter-spacing: -0.07em;
+}
+.ox-slot__txt[data-anim="rise"] {
+  animation: ox-rise var(--dur-reveal) var(--ease-out) both;
+  animation-delay: var(--d, 0s);
+}
+html[data-motion="reduced"] .ox-slot__txt[data-anim] {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion]) .ox-slot__txt[data-anim] {
+    animation: none;
+  }
+}
+.ox-hero__lines {
+  display: block;
+}
+.ox-hero__tail {
+  display: inline-flex;
+  align-items: baseline;
+}
+.ox-slot__txt[data-anim="in"] {
+  animation: ox-roll-in 0.7s var(--ease-out) both;
+}
+.ox-slot__txt[data-anim="out"] {
+  position: absolute;
+  left: 0;
+  top: 0;
+  animation: ox-roll-out 0.7s var(--ease-out) both;
+}
+@keyframes ox-roll-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes ox-roll-out {
+  to {
+    transform: translateY(-100%);
+  }
+}
+.ox-hero__dot {
+  color: var(--accent);
+}
+
+.ox-hero__foot {
+  align-items: end;
+  row-gap: 28px;
+}
+.ox-hero__lead {
+  grid-column: 1 / span 5;
+}
+.ox-hero__ctas {
+  grid-column: 8 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 12px;
+}
+.ox-facts {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--gutter);
+  margin: clamp(20px, 4vh, 48px) 0 0;
+  padding: 16px 0 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+@media (max-width: 1024px) {
+  .ox-hero__lead {
+    grid-column: 1 / span 6;
+  }
+  .ox-hero__ctas {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+  .ox-hero__line--2 {
+    padding-left: 0;
+  }
+}
+@media (max-width: 699px) {
+  .ox-hero__lead {
+    grid-column: 1 / -1;
+  }
+  .ox-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 10px;
+  }
+  .ox-hero__meta .ox-label:last-child {
+    display: none;
+  }
+}
+
+/* ---------- 7. Marquee de pares ---------- */
+.ox-marquee {
+  overflow: hidden;
+  border-block: 1px solid var(--line);
+  padding: 18px 0;
+  mask-image: linear-gradient(to right, transparent, #000 8%, #000 92%, transparent);
+}
+.ox-marquee__track {
+  display: flex;
+  width: max-content;
+  animation: ox-marquee 70s linear infinite;
+}
+.ox-marquee:hover .ox-marquee__track {
+  animation-play-state: paused;
+}
+.ox-marquee__group {
+  display: flex;
+  gap: 48px;
+  padding-right: 48px;
+  margin: 0;
+  list-style: none;
+}
+.ox-marquee__item {
+  display: inline-flex;
+  gap: 12px;
+  align-items: baseline;
+  white-space: nowrap;
+}
+.ox-marquee__pair {
+  font-family: var(--font-mono);
+  font-size: 0.9375rem;
+  letter-spacing: -0.02em;
+}
+.ox-marquee__x {
+  color: var(--muted);
+}
+@keyframes ox-marquee {
+  to {
+    transform: translateX(-50%);
+  }
+}
+html[data-motion="reduced"] .ox-marquee__track {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion]) .ox-marquee__track {
+    animation: none;
+  }
+}
+
+/* ---------- 8. Cabecera de sección ---------- */
+.ox-section {
+  padding-block: var(--space-sec);
+}
+.ox-sechead {
+  row-gap: 24px;
+  margin-bottom: clamp(48px, 8vw, 120px);
+}
+.ox-sechead__label {
+  grid-column: 1 / span 3;
+  padding-top: 0.6em;
+}
+.ox-sechead__title {
+  grid-column: 4 / -1;
+}
+.ox-sechead__aside {
+  grid-column: 4 / span 5;
+  margin-top: 8px;
+  color: var(--muted);
+  max-width: 46ch;
+  text-wrap: pretty;
+}
+@media (max-width: 1024px) {
+  .ox-sechead__label,
+  .ox-sechead__title,
+  .ox-sechead__aside {
+    grid-column: 1 / -1;
+  }
+}
+
+/* ---------- 9. Cinco estratos (redes) ---------- */
+.ox-strata {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-bottom: 1px solid var(--line);
+}
+.ox-stratum {
+  position: relative;
+  border-top: 1px solid var(--line);
+  transition: background-color 0.5s var(--ease-hover);
+}
+.ox-stratum:hover,
+.ox-stratum:focus-within {
+  background: var(--surface);
+}
+.ox-stratum__row {
+  align-items: baseline;
+  padding-block: clamp(18px, 2.4vw, 32px);
+}
+.ox-stratum__idx {
+  grid-column: 1 / span 1;
+}
+.ox-stratum__name {
+  grid-column: 2 / span 7;
+  margin: 0;
+  font-size: var(--fs-stratum);
+  font-weight: 500;
+  line-height: 0.9;
+  letter-spacing: -0.05em;
+}
+.ox-stratum__name .ox-roll {
+  line-height: 1;
+  height: 1em;
+  padding-bottom: 0.04em;
+  box-sizing: content-box;
+}
+.ox-stratum__meta {
+  grid-column: 9 / -1;
+  display: grid;
+  gap: 4px;
+  justify-items: end;
+  text-align: right;
+}
+.ox-stratum__panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.55s var(--ease-out);
+}
+.ox-stratum:hover .ox-stratum__panel,
+.ox-stratum:focus-within .ox-stratum__panel {
+  grid-template-rows: 1fr;
+}
+@media (hover: none) {
+  .ox-stratum__panel {
+    grid-template-rows: 1fr;
+  }
+}
+.ox-stratum__panel > div {
+  overflow: hidden;
+  min-height: 0;
+}
+.ox-stratum__tokens {
+  align-items: center;
+  padding-bottom: clamp(18px, 2.4vw, 32px);
+}
+.ox-stratum__chips {
+  grid-column: 2 / span 7;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ox-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 2px;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  letter-spacing: 0.02em;
+}
+.ox-chip--native {
+  border-color: var(--accent);
+}
+.ox-stratum__explorer {
+  grid-column: 9 / -1;
+  justify-self: end;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  font-size: 0.9375rem;
+}
+.ox-strata__note {
+  margin-top: 20px;
+}
+@media (max-width: 1024px) {
+  .ox-stratum__idx {
+    grid-column: 1 / -1;
+    margin-bottom: 6px;
+  }
+  .ox-stratum__name,
+  .ox-stratum__chips {
+    grid-column: 1 / -1;
+  }
+  .ox-stratum__meta {
+    grid-column: 1 / -1;
+    justify-items: start;
+    text-align: left;
+    margin-top: 12px;
+  }
+  .ox-stratum__explorer {
+    grid-column: 1 / -1;
+    justify-self: start;
+    margin-top: 8px;
+  }
+}
+
+/* ---------- 10. Del precio a la confirmación (pinned + scrub) ---------- */
+.ox-flow {
+  position: relative;
+  height: 320svh;
+}
+.ox-flow__sticky {
+  position: sticky;
+  top: 0;
+  display: grid;
+  align-content: center;
+  height: 100svh;
+  padding-block: 88px 32px;
+}
+.ox-flow__grid {
+  align-items: center;
+  row-gap: 32px;
+}
+.ox-flow__head {
+  grid-column: 1 / span 6;
+}
+.ox-flow__head .ox-h2 {
+  margin-top: 16px;
+  font-size: clamp(2.25rem, 1rem + 4.2vw, 5.5rem);
+}
+.ox-steps {
+  grid-column: 1 / span 6;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: none;
+}
+.ox-step {
+  display: grid;
+  grid-template-columns: 3.25rem 1fr;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  transition: color 0.4s var(--ease-hover);
+}
+.ox-step[data-active="true"] {
+  color: var(--fg);
+}
+.ox-step__n {
+  padding-top: 0.55em;
+}
+.ox-step[data-active="true"] .ox-step__n {
+  color: var(--accent);
+}
+.ox-step__title {
+  margin: 0;
+  font-size: var(--fs-h3);
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+}
+.ox-step__body {
+  grid-column: 2;
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.55s var(--ease-out);
+}
+.ox-step[data-active="true"] .ox-step__body {
+  grid-template-rows: 1fr;
+}
+.ox-step__body > p {
+  overflow: hidden;
+  min-height: 0;
+  margin: 0;
+  max-width: 44ch;
+  color: var(--muted);
+}
+.ox-step[data-active="true"] .ox-step__body > p {
+  padding-top: 8px;
+}
+.ox-flow__card {
+  grid-column: 8 / -1;
+  grid-row: 1 / span 2;
+  justify-self: end;
+  width: min(440px, 100%);
+}
+
+/* Tarjeta ilustrativa (no es un swap real: sin inputs ni montos). */
+.ox-card {
+  position: relative;
+  padding: 20px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  box-shadow: 0 40px 120px -40px rgba(0, 0, 0, 0.9);
+}
+.ox-card__top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16px;
+}
+.ox-card__bars {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  margin-bottom: 18px;
+}
+.ox-card__bar {
+  height: 2px;
+  background: var(--line-strong);
+  overflow: hidden;
+}
+.ox-card__bar > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transform-origin: left;
+}
+.ox-card__field {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+}
+.ox-card__field .ox-label {
+  display: block;
+  margin-bottom: 10px;
+}
+.ox-card__token {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 1.125rem;
+}
+.ox-card__token i {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #eeeae2, #6f6b65);
+}
+.ox-card__token--accent i {
+  background: linear-gradient(135deg, #ff6a3d, #6b2410);
+}
+.ox-skel {
+  display: block;
+  height: 10px;
+  border-radius: 1px;
+  background: linear-gradient(90deg, rgba(238, 234, 226, 0.14), rgba(238, 234, 226, 0.06));
+}
+.ox-card__swapicon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin: -10px auto;
+  position: relative;
+  z-index: 1;
+  background: var(--bg);
+  border: 1px solid var(--line-strong);
+  border-radius: 2px;
+  font-size: 1rem;
+  transition: transform var(--dur-swap) var(--ease-swap);
+}
+.ox-card__details {
+  display: grid;
+  gap: 10px;
+  margin: 18px 0;
+}
+.ox-card__details > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+.ox-card__status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 24px;
+  margin-bottom: 14px;
+  font-size: 0.9375rem;
+}
+.ox-card__pulse {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex: none;
+}
+.ox-card__status[data-done="true"] .ox-card__pulse {
+  background: var(--fg);
+}
+.ox-card__cta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 48px;
+  border-radius: 2px;
+  background: var(--fg);
+  color: var(--bg);
+  font-weight: 500;
+}
+.ox-card__cta[data-done="true"] {
+  background: transparent;
+  color: var(--fg);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+.ox-card__swap-txt {
+  display: inline-block;
+  animation: ox-roll-in 0.5s var(--ease-out) both;
+}
+html[data-motion="reduced"] .ox-card__swap-txt {
+  animation: none;
+}
+
+/* Sin movimiento: no se fija ni se hace scrub; los 4 pasos quedan visibles. */
+html[data-motion="reduced"] .ox-flow {
+  height: auto;
+}
+html[data-motion="reduced"] .ox-flow__sticky {
+  position: static;
+  height: auto;
+  padding-block: var(--space-sec);
+}
+html[data-motion="reduced"] .ox-step {
+  color: var(--fg);
+}
+html[data-motion="reduced"] .ox-step__body {
+  grid-template-rows: 1fr;
+}
+html[data-motion="reduced"] .ox-step__body > p {
+  padding-top: 8px;
+}
+
+@media (max-width: 1024px) {
+  .ox-flow {
+    height: 360svh;
+  }
+  .ox-flow__sticky {
+    padding-block: 72px 16px;
+  }
+  .ox-flow__grid {
+    row-gap: 16px;
+  }
+  .ox-flow__head,
+  .ox-steps,
+  .ox-flow__card {
+    grid-column: 1 / -1;
+    grid-row: auto;
+  }
+  .ox-flow__card {
+    justify-self: start;
+  }
+  .ox-step {
+    padding: 8px 0;
+  }
+  .ox-step:not([data-active="true"]) .ox-step__title {
+    font-size: 1rem;
+    letter-spacing: -0.01em;
+  }
+  .ox-step__n {
+    padding-top: 0.25em;
+  }
+}
+@media (max-width: 699px) {
+  .ox-flow__head .ox-label {
+    display: none;
+  }
+  .ox-card {
+    padding: 14px;
+  }
+  .ox-card__details {
+    display: none;
+  }
+  .ox-card__field {
+    padding: 12px;
+  }
+  .ox-card__status {
+    margin-top: 14px;
+  }
+  .ox-step__body > p {
+    font-size: 0.9375rem;
+  }
+}
+@media (max-width: 699px) and (max-height: 700px) {
+  .ox-flow__head {
+    display: none;
+  }
+}
+
+/* ---------- 11. Seguridad ---------- */
+.ox-specs {
+  margin: 0;
+  row-gap: clamp(32px, 4vw, 56px);
+}
+.ox-spec {
+  grid-column: span 4;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+.ox-spec dt {
+  margin-bottom: 18px;
+}
+.ox-spec dd {
+  margin: 0;
+}
+.ox-spec__title {
+  display: block;
+  margin-bottom: 10px;
+  font-size: var(--fs-h3);
+  font-weight: 500;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+}
+.ox-spec__text {
+  display: block;
+  max-width: 40ch;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+.ox-spec code {
+  font-family: var(--font-mono);
+  font-size: 0.875em;
+  color: var(--fg);
+}
+@media (max-width: 1024px) {
+  .ox-spec {
+    grid-column: span 4;
+  }
+}
+@media (max-width: 699px) {
+  .ox-spec {
+    grid-column: 1 / -1;
+  }
+}
+
+/* ---------- 12. Aviso de mainnet (estrato claro) ---------- */
+.ox-warn {
+  --fg: #0a0a0b;
+  --muted: #4d4a45;
+  --line: rgba(10, 10, 11, 0.16);
+  --line-strong: rgba(10, 10, 11, 0.4);
+  background: #eeeae2;
+  color: var(--fg);
+}
+.ox-warn ::selection {
+  background: #0a0a0b;
+  color: #eeeae2;
+}
+.ox-warn :focus-visible {
+  outline-color: #0a0a0b;
+}
+.ox-warn__list {
+  grid-column: 4 / -1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--gutter);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ox-warn__list li {
+  padding-top: 16px;
+  border-top: 1px solid var(--line-strong);
+}
+.ox-warn__list strong {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 1.25rem;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+.ox-warn__list p {
+  margin: 0;
+  color: var(--muted);
+  max-width: 34ch;
+}
+@media (max-width: 1024px) {
+  .ox-warn__list {
+    grid-column: 1 / -1;
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ---------- 13. Cierre y footer ---------- */
+.ox-final {
+  row-gap: 40px;
+  align-items: end;
+}
+.ox-final .ox-h2 {
+  grid-column: 1 / span 9;
+}
+.ox-final__cta {
+  grid-column: 10 / -1;
+  justify-self: end;
+}
+@media (max-width: 1024px) {
+  .ox-final .ox-h2,
+  .ox-final__cta {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+}
+.ox-footer {
+  position: relative;
+  padding-top: clamp(48px, 6vw, 96px);
+  border-top: 1px solid var(--line);
+}
+.ox-footer__cols {
+  row-gap: 32px;
+}
+.ox-footer__col {
+  grid-column: span 3;
+}
+.ox-footer__col ul {
+  display: grid;
+  gap: 2px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.ox-footer__col a,
+.ox-footer__col button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+}
+.ox-footer__legal {
+  grid-column: 7 / -1;
+  max-width: 52ch;
+  justify-self: end;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.ox-toggle {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.ox-toggle__state {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+@media (max-width: 1024px) {
+  .ox-footer__col {
+    grid-column: span 4;
+  }
+  .ox-footer__legal {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+}
+@media (max-width: 699px) {
+  .ox-footer__col {
+    grid-column: span 2;
+  }
+  .ox-footer__col:first-child {
+    grid-column: 1 / -1;
+  }
+}
+.ox-toggle {
+  text-align: left;
+  flex-wrap: wrap;
+  column-gap: 8px;
+}
+
+/* Wordmark gigante cortado en 5 estratos; el 4.º es la veta de cornalina. */
+.ox-wordmark {
+  position: relative;
+  margin: clamp(48px, 8vw, 120px) 0 0;
+  /* "Oniix" mide ≈2.08em con este tracking: llenar el ancho útil (con margen para la barra de scroll) */
+  font-size: calc((100vw - 2 * var(--margin)) / 2.14);
+  font-weight: 600;
+  line-height: 0.8;
+  letter-spacing: -0.075em;
+  user-select: none;
+}
+.ox-wordmark__slice {
+  display: block;
+  white-space: nowrap;
+  padding-bottom: 0.06em;
+  clip-path: inset(calc(var(--i) * 20% + 1px) 0 calc((4 - var(--i)) * 20% + 1px) 0);
+}
+.ox-wordmark__slice + .ox-wordmark__slice {
+  position: absolute;
+  inset: 0;
+}
+.ox-wordmark__slice[data-vein="true"] {
+  color: var(--accent);
+}
