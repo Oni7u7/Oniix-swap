@@ -105,3 +105,43 @@ Solana no está implementado: es non-EVM y usaría Jupiter (Ultra API) + un wall
 El conector "Base Account" que trae `@wagmi/connectors` (incluido por defecto en `getDefaultConfig` de RainbowKit) arrastra `@coinbase/cdp-sdk`, que a su vez referencia varios paquetes `@x402/*` (soporte de pagos x402 sobre Solana) que no están instalados como dependencias — ni falta que hace, esta app no los usa. Sin el workaround, `next dev`/`next build` fallan con `Module not found: Can't resolve '@x402/...'`.
 
 Se resuelve con un alias de Turbopack en `next.config.ts` (`turbopack.resolveAlias`) que redirige esos specifiers a `lib/stubs/x402-core-client-stub.ts`, un módulo con exports dummy que nunca se ejecutan de verdad (el código real de cdp-sdk que los usa solo corre si intentas firmar un pago x402, cosa que esta app no hace). Si en algún momento actualizas `@rainbow-me/rainbowkit`/`@wagmi/connectors` y el error reaparece con un specifier `@x402/*` distinto, agrégalo al mismo alias.
+
+## FIX_NOTES
+
+Rediseño de `/swap` según el mockup aprobado ("Oniix Swap · rediseño de la app"). Qué se arregló y por qué:
+
+- **Un selector de token propio en vez del `<select>`** (`components/swap/TokenPicker.tsx`): diálogo con búsqueda y saldos en escritorio, hoja inferior en teléfonos. El `<select>` no mostraba saldos ni se podía buscar.
+- **Header propio con red y wallet** (`SwapHeader.tsx`): logo que vuelve a la landing, red siempre visible y menú de las 5 redes sin wallet (RainbowKit solo abre su modal de redes con una wallet conectada). El botón de red se deshabilita durante un swap.
+- **Red correcta con una wallet en una red no soportada**: `useChainId()` de wagmi nunca reporta una red fuera de la config, así que el panel podía cotizar en Ethereum con la wallet en otra red. Ahora la red sale de `useAccount()` y el panel pide "Cambiar a una red soportada".
+- **Pasos reales del swap** (`lib/hooks/useSwap.ts`, `Stepper.tsx`): Aprobar → Firmar → Confirmar con enlaces al explorador. "Preparando el swap…" mientras responde `/api/swap` y "Firma el swap en tu wallet." solo cuando la wallet pide la firma. Si la wallet cambia de red antes de «Confirmar», el swap se corta antes del paso siguiente; durante «Confirmar» se sigue consultando la red original.
+- **Errores en español sin texto crudo de las APIs** (`lib/swap-copy.ts`): cada caso (404 sin ruta, 429, 5xx, sin conexión, firma cancelada, revert, timeout del receipt) tiene su frase y el código HTTP queda visible. El timeout del swap ya no dice que reintentar es seguro: pide revisar el explorador primero (reintentar un swap ya confirmado lo haría dos veces).
+- **Rutas PRIORITY de UniswapX**: traen `outputs[0].amount` y no `startAmount`; `getQuoteOutputAmount` las lee bien (antes lanzaba).
+- **El botón ocupado no pierde el foco** (`aria-disabled` en vez de `disabled`), los clics durante el swap no hacen nada y al confirmar el foco pasa a "Ver swap en {explorador}".
+- **La cotización no se refresca durante el swap** (ni al volver el foco de la wallet) y nunca se muestra la cotización de un monto anterior mientras corre el debounce.
+- **Saldos**: se refrescan al confirmar un swap; "Saldo insuficiente de ETH" bloquea el botón; "Máx" deja una reserva para el gas en el token nativo.
+- **Montos**: la coma se acepta y pasa a punto (el teclado decimal de iOS en muchas regiones solo ofrece ","); los montos se achican para caber sin cortar decimales.
+- **Formato es-419 único** (`lib/format.ts`, con pruebas): "US$1,706.29", "0.5 %", "−1.07 %", 4 cifras significativas en ETH, el mínimo a recibir y los saldos se truncan.
+- **Gráfico**: muestra el token que no es stable (antes graficaba USDC, una línea plana), en hora local, sin el azul/verde/rojo de antes y con la atribución de TradingView en el footer.
+- **Accesibilidad**: una sola h1, skip link, regiones `aria-live` siempre montadas, áreas táctiles de 44 px (las pestañas del gráfico medían 31×24), foco visible en todo y movimiento reducido respetado.
+
+## DESIGN_NOTES
+
+- **Fuente de verdad**: el mockup del canvas y su spec. Tokens en `app/swap/swap.css` (todo bajo `.sw`, igual que `.ox` en la landing): fondo `#0A0A0B`, superficie `#141416`, elevado `#1B1B1E`, hueso `#EEEAE2`, gris cálido `#9B978F`, líneas de hueso al 12/28/40 % y un solo acento, cornalina `#FF6A3D`. Geist para texto y Geist Mono para montos, direcciones y códigos.
+- **Layout**: 1200 px útiles; gráfico 7/12 a la izquierda y swap 5/12 a la derecha. En teléfonos el swap va primero y las pestañas del gráfico bajan debajo del gráfico. Alto del gráfico: 383 / 320 / 240 px según el ancho.
+- **Solo tema oscuro**, por decisión de marca (igual que la landing). En modo claro del sistema la página se ve igual.
+- **Fondo 3D**: no se agregó a `/swap`. El proyecto ya tiene uno completo (la losa de ónix en WebGL de la landing) y el mockup aprobado de `/swap` es plano para que nada compita con montos y firmas. Si se quiere, el siguiente paso sería una variante tranquila de esa losa solo en los márgenes.
+- **Movimiento** (motion 14 + CSS): press con spring en el botón principal, invertir y Máx; los pills viajan en arco al invertir (FLIP con Web Animations); el anillo de la cotización se llena en 12 s; skeletons con barrido; el diálogo y la hoja entran y salen. Todo es instantáneo con movimiento reducido (la preferencia es la misma de la landing).
+- **Monogramas** en vez de logos de tokens: no usamos logos de terceros sin permiso; la letra va a 12 px como mínimo.
+- **RainbowKit** con el tema de la landing (acento cornalina, superficies ónix, radios de 2–4 px) y en español (`es-419`).
+
+### Checklist de 2 minutos en el celular
+
+1. Abre `/swap` sin wallet: se ve el panel apagado, "Conectar wallet" en cornalina y el gráfico de ETH. Sin scroll horizontal.
+2. Toca la red del header y elige otra: el gráfico y los tokens cambian.
+3. Conecta la wallet: aparecen saldos en los campos y la lista de saldos abajo.
+4. Escribe un monto con coma ("0,01"): pasa a punto, aparece "Cotizando…" y luego la cotización, la tasa y los detalles.
+5. Toca el token que pagas: sube la hoja; busca "usdc"; cierra con la X y el foco vuelve al botón del token.
+6. Toca el engranaje, prueba 6 %: aparece el aviso de slippage alto; vuelve a 0.5 %.
+7. Toca invertir: los tokens viajan y el monto se limpia.
+8. Toca "Cambiar ETH por USDC" y rechaza la firma en la wallet: queda "Detenido" con "Cancelaste la firma en tu wallet" y el botón vuelve a estar listo.
+9. Gira el teléfono y vuelve: nada se corta ni se superpone.
