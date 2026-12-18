@@ -68,8 +68,11 @@ export interface ClassicQuoteResponse {
 
 export interface DutchOrderOutput {
   token: string;
-  startAmount: string;
-  endAmount: string;
+  /** DUTCH_V2/V3: monto inicial de la subasta holandesa. */
+  startAmount?: string;
+  endAmount?: string;
+  /** PRIORITY: no trae startAmount/endAmount, solo un monto fijo. */
+  amount?: string;
   recipient: string;
 }
 
@@ -82,7 +85,7 @@ export interface UniswapXQuoteResponse {
       nonce: string;
       deadline: number;
       cosigner?: string;
-      input: { token: string; startAmount: string; endAmount: string };
+      input: { token: string; startAmount?: string; endAmount?: string; amount?: string };
       outputs: DutchOrderOutput[];
       chainId: number;
     };
@@ -99,12 +102,16 @@ export function isUniswapXQuote(q: QuoteResponse): q is UniswapXQuoteResponse {
   return q.routing === "DUTCH_V2" || q.routing === "DUTCH_V3" || q.routing === "PRIORITY";
 }
 
-/** Monto de salida en el mejor caso: quote.output.amount (CLASSIC) u outputs[0].startAmount (UniswapX). */
+/**
+ * Monto de salida en el mejor caso: quote.output.amount (CLASSIC), outputs[0].startAmount
+ * (DUTCH_V2/V3) u outputs[0].amount (PRIORITY, que no trae startAmount).
+ */
 export function getQuoteOutputAmount(q: QuoteResponse): string {
   if (isUniswapXQuote(q)) {
     const firstOutput = q.quote.orderInfo.outputs[0];
-    if (!firstOutput) throw new Error("UniswapX quote has no outputs");
-    return firstOutput.startAmount;
+    const amount = firstOutput?.startAmount ?? firstOutput?.amount;
+    if (!amount) throw new Error("UniswapX quote has no output amount");
+    return amount;
   }
   return q.quote.output.amount;
 }
