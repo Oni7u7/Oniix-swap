@@ -38,12 +38,15 @@ export function BalancesSection({ chainName, balances, isFetching, onRefresh }: 
                 <span className="sw-sr">saldo no disponible</span>
               </span>
             ) : raw === null ? (
-              <span className="sw-saldo__amt">
+              <span className="sw-saldo__amt sw-saldo__amt--loading">
                 <span className="sw-skel" style={{ width: 56, height: 12 }} aria-hidden="true" />
                 <span className="sw-sr">cargando saldo</span>
               </span>
             ) : (
-              <span className={`sw-saldo__amt${raw === BigInt(0) ? " sw-saldo__amt--zero" : ""}`}>
+              <span
+                className={`sw-saldo__amt${raw === BigInt(0) ? " sw-saldo__amt--zero" : ""}`}
+                title={formatTokenUnits(raw, token.decimals, token.symbol, { truncate: true })}
+              >
                 {formatTokenUnits(raw, token.decimals, token.symbol, { truncate: true })}
               </span>
             )}

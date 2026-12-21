@@ -124,6 +124,18 @@ Rediseño de `/swap` según el mockup aprobado ("Oniix Swap · rediseño de la a
 - **Gráfico**: muestra el token que no es stable (antes graficaba USDC, una línea plana), en hora local, sin el azul/verde/rojo de antes y con la atribución de TradingView en el footer.
 - **Accesibilidad**: una sola h1, skip link, regiones `aria-live` siempre montadas, áreas táctiles de 44 px (las pestañas del gráfico medían 31×24), foco visible en todo y movimiento reducido respetado.
 
+### Revisión adversarial (5 dimensiones, cada hallazgo verificado por otro agente)
+
+De 46 hallazgos, 37 se confirmaron y se corrigieron; 9 se descartaron por ya estar resueltos o no aplicar. Lo más importante:
+
+- **El error del swap ya no se borra solo**: si la wallet cambiaba de red a mitad del swap, el aviso desaparecía en el mismo cuadro en que aparecía. Ahora el panel se queda en la red del swap mientras el error está en pantalla.
+- **La cuenta que firma queda fija**: si cambias de cuenta o te desconectas a mitad del swap, se corta antes del paso siguiente (antes, la cuenta nueva firmaba un swap armado para la otra).
+- **Una transacción cancelada o reemplazada en la wallet ya no se muestra como confirmada**; "Acelerar" actualiza el hash. Un hipo del RPC mientras se espera la confirmación ya no aborta el swap.
+- **Sin conexión**, la cotización falla con "Sin conexión" en vez de quedar en "Cotizando…" para siempre.
+- **Accesibilidad**: el foco vuelve al monto tras "Hacer otro swap", el popover de slippage se cierra al salir con Tab, el saldo insuficiente se anuncia desde el campo y el modo de alto contraste muestra el stepper.
+- **Visual**: los detalles arrancan colapsados en teléfonos (spec), el header no se parte en dos filas de 300 a 599 px con ninguna red, el menú de redes abre bajo su botón y el eje del gráfico no corta etiquetas.
+- **Formato**: las tasas mantienen 4 cifras significativas ("1 ETH = 0.5000 WETH"), los precios bajo un dólar también, y el gráfico respeta el horario de verano.
+
 ## DESIGN_NOTES
 
 - **Fuente de verdad**: el mockup del canvas y su spec. Tokens en `app/swap/swap.css` (todo bajo `.sw`, igual que `.ox` en la landing): fondo `#0A0A0B`, superficie `#141416`, elevado `#1B1B1E`, hueso `#EEEAE2`, gris cálido `#9B978F`, líneas de hueso al 12/28/40 % y un solo acento, cornalina `#FF6A3D`. Geist para texto y Geist Mono para montos, direcciones y códigos.

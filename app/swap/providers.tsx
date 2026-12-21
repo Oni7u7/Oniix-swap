@@ -12,7 +12,7 @@ const base = darkTheme({
   accentColor: "#ff6a3d",
   accentColorForeground: "#0a0a0b",
   borderRadius: "small",
-  overlayBlur: "small",
+  overlayBlur: "none",
 });
 const oniixTheme: Theme = {
   ...base,

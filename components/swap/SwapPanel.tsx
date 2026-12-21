@@ -371,12 +371,9 @@ export function SwapPanel(props: SwapPanelProps) {
   const stepCarriesQuoteError = stepErrorKind === "requote" || stepErrorKind === "offline";
   const gaslessRouting = gasless && displayQuote ? displayQuote.routing : null;
 
-  const amountProblem =
-    live && amount !== "" && (!amountValid || amountBase === null)
-      ? "Ingresa un monto válido."
-      : insufficient
-        ? `Saldo insuficiente de ${tokenIn.symbol}.`
-        : null;
+  // Solo el saldo insuficiente se anuncia desde el campo: los montos "inválidos" que se
+  // pueden escribir ("0", "0.", "0.0") son prefijos de un monto válido mientras se tipea.
+  const amountProblem = insufficient ? `Saldo insuficiente de ${tokenIn.symbol}.` : null;
   const payDescribedBy = [
     payUsd && live ? "pay-usd" : null,
     live && balIn && !balIn.error ? "pay-bal" : null,

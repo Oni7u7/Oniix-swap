@@ -55,22 +55,34 @@ export function SwapHeader() {
                 aria-hidden={!mounted || undefined}
                 style={!mounted ? { opacity: 0, pointerEvents: "none", userSelect: "none" } : undefined}
               >
-                <button
-                  ref={netRef}
-                  type="button"
-                  className="sw-hbtn sw-hover"
-                  disabled={isBusy}
-                  aria-haspopup={connected ? "dialog" : "listbox"}
-                  aria-expanded={connected ? undefined : menuOpen}
-                  onClick={() => (connected ? openChainModal() : setMenuOpen((o) => !o))}
-                >
-                  <span className="sw-hbtn__eyebrow sw-micro">Red</span>
-                  {shownChainId ? <ChainName chainId={shownChainId} /> : <span className="sw-hbtn__name">No soportada</span>}
-                  <span className="sw-icon">
-                    <ChevronDown />
-                  </span>
-                  <span className="sw-sr">{isBusy ? ", no disponible durante el swap" : ", cambiar de red"}</span>
-                </button>
+                <div className="sw-netwrap">
+                  <button
+                    ref={netRef}
+                    type="button"
+                    className="sw-hbtn sw-hover"
+                    disabled={isBusy}
+                    aria-haspopup={connected ? "dialog" : "listbox"}
+                    aria-expanded={connected ? undefined : menuOpen}
+                    onClick={() => (connected ? openChainModal() : setMenuOpen((o) => !o))}
+                  >
+                    <span className="sw-hbtn__eyebrow sw-micro">Red</span>
+                    {shownChainId ? <ChainName chainId={shownChainId} /> : <span className="sw-hbtn__name">No soportada</span>}
+                    <span className="sw-icon">
+                      <ChevronDown />
+                    </span>
+                    <span className="sw-sr">{isBusy ? ", no disponible durante el swap" : ", cambiar de red"}</span>
+                  </button>
+                  {!connected && menuOpen && (
+                    <NetworkMenu
+                      current={shownChainId ?? SUPPORTED_CHAIN_IDS[0]}
+                      triggerRef={netRef}
+                      onClose={(returnFocus) => {
+                        setMenuOpen(false);
+                        if (returnFocus) netRef.current?.focus();
+                      }}
+                    />
+                  )}
+                </div>
 
                 {connected && account ? (
                   <button type="button" className="sw-hbtn sw-hbtn--wallet sw-hover" aria-haspopup="dialog" onClick={openAccountModal}>
@@ -83,20 +95,10 @@ export function SwapHeader() {
                   </button>
                 ) : (
                   <button type="button" className="sw-hbtn sw-hbtn--ghost sw-hover" onClick={openConnectModal}>
-                    Conectar wallet
+                    Conectar<span className="sw-hbtn__narrow-tail"> wallet</span>
                   </button>
                 )}
 
-                {!connected && menuOpen && (
-                  <NetworkMenu
-                    current={shownChainId ?? SUPPORTED_CHAIN_IDS[0]}
-                    triggerRef={netRef}
-                    onClose={(returnFocus) => {
-                      setMenuOpen(false);
-                      if (returnFocus) netRef.current?.focus();
-                    }}
-                  />
-                )}
               </div>
             );
           }}

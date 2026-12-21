@@ -67,7 +67,7 @@ export function SlippagePopover({ value, onChange, onClose, minReceived, trigger
   };
 
   const high = value >= HIGH_SLIPPAGE_PERCENT;
-  const customHigh = custom !== "" && !invalid && Number(custom) >= HIGH_SLIPPAGE_PERCENT;
+  const customActive = custom !== "" && !invalid;
   const describedBy = ["slip-hint", high ? "slip-warn" : null].filter(Boolean).join(" ");
 
   return (
@@ -147,7 +147,7 @@ export function SlippagePopover({ value, onChange, onClose, minReceived, trigger
             value={custom}
             aria-describedby={describedBy}
             aria-invalid={invalid || undefined}
-            data-high={customHigh || undefined}
+            data-active={customActive || undefined}
             onChange={(e) => applyCustom(e.target.value)}
           />
           <span className="sw-slip__pct" aria-hidden="true">
@@ -174,9 +174,12 @@ export function SlippagePopover({ value, onChange, onClose, minReceived, trigger
 
       <dl className="sw-slip__readout">
         <dt>Mínimo a recibir</dt>
-        <dd>
+        <dd aria-busy={minReceived === "loading" || undefined}>
           {minReceived === "loading" ? (
-            <span className="sw-skel" style={{ display: "inline-block", width: 96, height: 12 }} aria-hidden="true" />
+            <>
+              <span className="sw-skel" style={{ display: "inline-block", width: 96, height: 12 }} aria-hidden="true" />
+              <span className="sw-sr">Cotizando…</span>
+            </>
           ) : minReceived === null ? (
             <>
               <span aria-hidden="true">—</span>

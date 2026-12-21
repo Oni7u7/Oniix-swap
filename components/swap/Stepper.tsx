@@ -75,7 +75,7 @@ export function Stepper({ model }: { model: StepperModel }) {
                 </p>
               ))}
               {row.status !== undefined && (
-                <p className="sw-step__extra sw-micro">
+                <p className="sw-step__code sw-micro">
                   Código HTTP · <span className="sw-fg">{row.status}</span>
                 </p>
               )}

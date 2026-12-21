@@ -151,7 +151,7 @@ export function ChartSection({ token, alt, onShowAlt }: ChartSectionProps) {
         attributionLogo: false,
       },
       grid: { vertLines: { visible: false }, horzLines: { color: LINE } },
-      rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.15, bottom: 0.15 } },
+      rightPriceScale: { borderVisible: false, entireTextOnly: true, scaleMargins: { top: 0.15, bottom: 0.15 } },
       timeScale: {
         borderVisible: true,
         borderColor: LINE,
@@ -220,7 +220,14 @@ export function ChartSection({ token, alt, onShowAlt }: ChartSectionProps) {
     precisionRef.current = computePrecision(points.map((p) => p.value));
     const precision = precisionRef.current;
     series.applyOptions({ priceFormat: { type: "price", precision, minMove: Math.pow(10, -precision) } });
-    const shifted = points.map((p) => ({ time: toLocalChartTime(p.time) as UTCTimestamp, value: p.value }));
+    // Al volver del horario de verano una hora local se repite: el chart exige tiempos
+    // estrictamente crecientes, así que una muestra que choca reemplaza a las anteriores.
+    const shifted: { time: UTCTimestamp; value: number }[] = [];
+    for (const p of points) {
+      const time = toLocalChartTime(p.time) as UTCTimestamp;
+      while (shifted.length > 0 && shifted[shifted.length - 1]!.time >= time) shifted.pop();
+      shifted.push({ time, value: p.value });
+    }
     series.setData(shifted);
     const last = shifted[shifted.length - 1];
     markersRef.current?.setMarkers(

@@ -153,6 +153,10 @@ html:has(.sw) {
   display: inline-flex;
   color: var(--muted);
 }
+/* Después de .sw-icon: un ícono marcado (check del token o de la red elegida) va en hueso */
+.sw-icon.sw-fg {
+  color: var(--fg);
+}
 
 /* Skeleton con barrido (solo transform en el pseudo-elemento) */
 .sw-skel {
@@ -173,7 +177,7 @@ html:has(.sw) {
 
 /* Hover y press de los controles transparentes */
 @media (hover: hover) {
-  .sw-hover:hover:not(:disabled):not([aria-disabled="true"]) {
+  .sw-hover:hover:not(:disabled):not([aria-disabled="true"]):not([aria-pressed="true"]) {
     background-color: var(--fill);
   }
 }
@@ -181,7 +185,7 @@ html:has(.sw) {
   transition: background-color var(--dur-hover) var(--ease-hover), border-color var(--dur-hover) var(--ease-hover),
     color var(--dur-hover) var(--ease-hover);
 }
-.sw-hover:active:not(:disabled):not([aria-disabled="true"]) {
+.sw-hover:active:not(:disabled):not([aria-disabled="true"]):not([aria-pressed="true"]) {
   background-color: var(--fill-press);
 }
 
@@ -232,6 +236,11 @@ html:has(.sw) {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+/* El menú de redes se alinea con su botón, no con todo el grupo */
+.sw-netwrap {
+  position: relative;
+  display: flex;
 }
 .sw-hbtn {
   display: inline-flex;
@@ -849,6 +858,9 @@ input.sw-amount:disabled {
   font: 400 13px/20px var(--font-sans);
   color: var(--muted);
 }
+.sw-step__code {
+  margin: 4px 0 0;
+}
 .sw-step__linkp {
   display: flex;
   margin: 4px 0 0;
@@ -1056,7 +1068,7 @@ input.sw-amount:disabled {
   font: 400 16px/24px var(--font-mono);
   text-align: right;
 }
-.sw-slip__input[data-high="true"] {
+.sw-slip__input[data-active="true"] {
   border-color: var(--fg);
 }
 .sw-slip__input[aria-invalid="true"] {
@@ -1503,14 +1515,18 @@ html:has(.sw-picker[open]) {
   color: var(--fg);
 }
 .sw-saldo__amt {
-  display: flex;
-  align-items: center;
+  display: block;
+  min-width: 0;
   min-height: 24px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font: 400 16px/24px var(--font-mono);
   color: var(--fg);
+}
+.sw-saldo__amt--loading {
+  display: flex;
+  align-items: center;
 }
 .sw-saldo__amt--zero {
   color: var(--muted);
@@ -1594,7 +1610,8 @@ html:has(.sw-picker[open]) {
     border: 0;
   }
   .sw-hbtn__addr {
-    max-width: 112px;
+    /* "0x7a…c3F9" mide 75.6 px: las direcciones caben y un ENS largo se corta con … */
+    max-width: 76px;
   }
   .sw-hbtn__tail {
     position: absolute;
@@ -1753,9 +1770,36 @@ html:has(.sw-picker[open]) {
 }
 
 /* ---------- 12. Teléfonos angostos (≤ 359 px) ---------- */
+/* Sin wallet, el botón fantasma dice solo "Conectar" bajo 400 px (la fila del header no
+   se parte con ningún nombre de red; el botón principal del panel sigue diciendo
+   "Conectar wallet") */
+@media (max-width: 399px) {
+  .sw-hbtn__narrow-tail {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+  }
+}
+
 @media (max-width: 359px) {
   .sw-brand__word {
     display: none;
+  }
+  /* Solo el logomark (el enlace conserva 44 px de ancho) y botones un poco más
+     compactos: el header sigue en una fila de 56 px con cualquier red. */
+  .sw-hbtn {
+    gap: 4px;
+    padding: 0 6px 0 10px;
+  }
+  .sw-header__in,
+  .sw-header__actions {
+    column-gap: 6px;
   }
   .sw-slipbtn__label {
     position: absolute;
@@ -1895,5 +1939,13 @@ html[data-motion="reduced"] .sw-ring__fill {
   }
   .sw-spinner-dot {
     background: Highlight;
+  }
+}
+
+/* Por debajo de 320 px (fuera del mínimo de reflow) el enlace del logo se ajusta a sus
+   22 px para que el header no se parta. */
+@media (max-width: 319px) {
+  .sw-brand {
+    min-width: 0;
   }
 }
