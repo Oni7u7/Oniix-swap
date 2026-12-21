@@ -1,16 +1,15 @@
 "use client";
 
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { erc20Abi, type Address } from "viem";
-import { useAccount, useBalance, useChainId, useReadContracts } from "wagmi";
+import { useAccount, useBalance, useReadContracts } from "wagmi";
 import { isSupportedChainId, type SupportedChainId } from "@/lib/chains";
-import { fromBaseUnits } from "@/lib/format";
 import { getTokensForChain, type TokenInfo } from "@/lib/tokens";
 
 export interface TokenBalance {
   token: TokenInfo;
-  /** null mientras carga o si esa lectura puntual falló (ver `error`) */
-  formatted: string | null;
+  /** Saldo en unidades mínimas; null mientras carga o si esa lectura puntual falló (ver `error`). */
+  raw: bigint | null;
   error: boolean;
 }
 
@@ -19,19 +18,26 @@ export interface UseBalancesResult {
   isConnected: boolean;
   balances: TokenBalance[];
   isLoading: boolean;
+  isFetching: boolean;
   isError: boolean;
-  refetch: () => void;
+  refetch: () => Promise<void>;
+  /** Saldo de un token de la red activa (por dirección), o undefined si no está en la tabla. */
+  byAddress: (address: string) => TokenBalance | undefined;
 }
 
 /**
- * Balances de la red ACTIVA del wallet únicamente (no las 4 redes). Independiente del
+ * Balances de la red ACTIVA del wallet únicamente (no las 5 redes). Independiente del
  * hot-path de quote/swap a propósito — no comparte debounce/intervalo con
  * useDebouncedQuote, así que no le añade latencia al flujo de swap.
+ *
+ * La red sale de useAccount() y no de useChainId(): wagmi no sigue al wallet a una red
+ * que no está en la config, así que useChainId() puede decir "Ethereum" con el wallet en
+ * otra red. Si la red del wallet no está soportada, chainId es null y no se lee nada.
  */
 export function useBalances(): UseBalancesResult {
-  const { address, isConnected } = useAccount();
-  const rawChainId = useChainId();
-  const chainId: SupportedChainId | null = isSupportedChainId(rawChainId) ? rawChainId : null;
+  const { address, isConnected, chainId: accountChainId } = useAccount();
+  const chainId: SupportedChainId | null =
+    isConnected && accountChainId !== undefined && isSupportedChainId(accountChainId) ? accountChainId : null;
 
   const tokens = useMemo(() => (chainId ? getTokensForChain(chainId) : []), [chainId]);
   const nativeToken = useMemo(() => tokens.find((t) => t.isNative) ?? null, [tokens]);
@@ -64,35 +70,40 @@ export function useBalances(): UseBalancesResult {
     const list: TokenBalance[] = [];
 
     if (nativeToken) {
-      const value = nativeBalanceQuery.data?.value;
       list.push({
         token: nativeToken,
-        formatted: value !== undefined ? fromBaseUnits(value.toString(), nativeToken.decimals) : null,
+        raw: nativeBalanceQuery.data?.value ?? null,
         error: nativeBalanceQuery.isError,
       });
     }
 
     erc20Tokens.forEach((token, i) => {
       const result = erc20Query.data?.[i];
-      const raw = result?.status === "success" ? (result.result as bigint) : undefined;
       list.push({
         token,
-        formatted: raw !== undefined ? fromBaseUnits(raw.toString(), token.decimals) : null,
-        error: result?.status === "failure",
+        raw: result?.status === "success" ? (result.result as bigint) : null,
+        error: erc20Query.isError || result?.status === "failure",
       });
     });
 
     return list;
-  }, [chainId, nativeToken, erc20Tokens, nativeBalanceQuery.data, nativeBalanceQuery.isError, erc20Query.data]);
+  }, [chainId, nativeToken, erc20Tokens, nativeBalanceQuery.data, nativeBalanceQuery.isError, erc20Query.data, erc20Query.isError]);
 
   const isLoading =
     isConnected && chainId !== null && (nativeBalanceQuery.isLoading || (erc20Tokens.length > 0 && erc20Query.isLoading));
+  const isFetching = nativeBalanceQuery.isFetching || erc20Query.isFetching;
   const isError = nativeBalanceQuery.isError || erc20Query.isError;
 
-  function refetch() {
-    void nativeBalanceQuery.refetch();
-    void erc20Query.refetch();
-  }
+  const { refetch: refetchNative } = nativeBalanceQuery;
+  const { refetch: refetchErc20 } = erc20Query;
+  const refetch = useCallback(async () => {
+    await Promise.allSettled([refetchNative(), refetchErc20()]);
+  }, [refetchNative, refetchErc20]);
 
-  return { chainId, isConnected, balances, isLoading, isError, refetch };
+  const byAddress = useCallback(
+    (tokenAddress: string) => balances.find((b) => b.token.address.toLowerCase() === tokenAddress.toLowerCase()),
+    [balances]
+  );
+
+  return { chainId, isConnected, balances, isLoading, isFetching, isError, refetch, byAddress };
 }
