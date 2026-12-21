@@ -75,10 +75,22 @@ const clean = (s: string) => s.replace(/\.$/, "");
 
 /**
  * lightweight-charts arma las marcas del eje en UTC. Para que "17 dic" caiga en la
- * medianoche local, se corren los timestamps por el huso del visitante y se formatean
- * en UTC: el eje queda en hora local (24 h).
+ * medianoche local, cada timestamp se corre por el huso del visitante en ESE momento
+ * (respeta el horario de verano) y las etiquetas se formatean en UTC: hora local, 24 h.
  */
-const TZ_SHIFT_S = -new Date().getTimezoneOffset() * 60;
+function toLocalChartTime(unixSeconds: number): number {
+  return unixSeconds - new Date(unixSeconds * 1000).getTimezoneOffset() * 60;
+}
+
+/** Decimales mínimos para que las marcas del eje sean exactas y distintas (máx. `cap`). */
+function tickDecimals(prices: number[], cap: number): number {
+  for (let d = 0; d <= cap; d++) {
+    const factor = Math.pow(10, d);
+    const exact = prices.every((p) => Math.abs(Math.round(p * factor) - p * factor) < 1e-6);
+    if (exact) return d;
+  }
+  return cap;
+}
 
 interface ChartSectionProps {
   token: TokenInfo;
@@ -97,7 +109,15 @@ export function ChartSection({ token, alt, onShowAlt }: ChartSectionProps) {
 
   const history = usePriceHistory(token.symbol, timeframe);
   const current = usePriceCurrent(token.symbol);
-  const points = useMemo(() => history.data ?? [], [history.data]);
+  // La serie termina en el precio actual que se muestra arriba: el número grande, la
+  // etiqueta del eje y el % de cambio cuentan la misma historia.
+  const points = useMemo(() => {
+    const base = history.data ?? [];
+    const last = base[base.length - 1];
+    if (!last || current.data === undefined || !current.dataUpdatedAt) return base;
+    const time = Math.floor(current.dataUpdatedAt / 1000);
+    return time > last.time ? [...base, { time, value: current.data }] : base;
+  }, [history.data, current.data, current.dataUpdatedAt]);
 
   const stats = useMemo(() => {
     if (points.length < 2) return null;
@@ -156,10 +176,10 @@ export function ChartSection({ token, alt, onShowAlt }: ChartSectionProps) {
       localization: {
         locale: "es-419",
         priceFormatter: (price: number) => fixed(price, precisionRef.current),
-        // Eje sin decimales ("3,425") salvo que el rango los necesite (stables).
+        // Eje sin decimales ("3,425") cuando el paso es entero; si el paso es fraccionario
+        // (rango chico o stables), los decimales justos para que ninguna marca se repita.
         tickmarksPriceFormatter: (prices: number[]) => {
-          const big = Math.max(...prices.map(Math.abs)) >= 100;
-          const decimals = big && precisionRef.current <= 2 ? 0 : precisionRef.current;
+          const decimals = tickDecimals(prices, precisionRef.current);
           return prices.map((p) => fixed(p, decimals));
         },
       },
@@ -200,7 +220,7 @@ export function ChartSection({ token, alt, onShowAlt }: ChartSectionProps) {
     precisionRef.current = computePrecision(points.map((p) => p.value));
     const precision = precisionRef.current;
     series.applyOptions({ priceFormat: { type: "price", precision, minMove: Math.pow(10, -precision) } });
-    const shifted = points.map((p) => ({ time: (p.time + TZ_SHIFT_S) as UTCTimestamp, value: p.value }));
+    const shifted = points.map((p) => ({ time: toLocalChartTime(p.time) as UTCTimestamp, value: p.value }));
     series.setData(shifted);
     const last = shifted[shifted.length - 1];
     markersRef.current?.setMarkers(

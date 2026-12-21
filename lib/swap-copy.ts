@@ -34,55 +34,59 @@ export function quoteErrorCopy(status: number): QuoteErrorCopy {
 interface SwapErrorCopy {
   sub: string;
   status?: number;
-  /** El error deja visible el enlace al explorador de la transacción de esa fila. */
-  withLink: boolean;
 }
 
 function noTxSuffix(error: SwapError): string {
   return error.txSent ? " No se envió la transacción del swap." : " No se envió ninguna transacción.";
 }
 
-export function swapErrorCopy(error: SwapError, ctx: { chainId: SupportedChainId; tokenInSymbol: string }): SwapErrorCopy {
+export function swapErrorCopy(
+  error: SwapError,
+  ctx: { chainId: SupportedChainId; tokenInSymbol: string; approvalMined?: boolean }
+): SwapErrorCopy {
   const { name: chain, explorerName: explorer } = CHAIN_METADATA[ctx.chainId];
+  const sym = ctx.tokenInSymbol;
+  // Si la aprobación ya quedó minada, reintentar no la vuelve a pedir.
+  const approvalNote = ctx.approvalMined ? ` Tu aprobación de ${sym} sigue siendo válida.` : "";
   switch (error.kind) {
     case "rejected":
-      return {
-        sub: "Cancelaste la firma en tu wallet." + (error.txSent ? "" : " No se envió ninguna transacción."),
-        withLink: false,
-      };
+      return { sub: "Cancelaste la firma en tu wallet." + (error.txSent ? "" : " No se envió ninguna transacción.") };
     case "check-approval":
-      return {
-        sub: `No se pudo revisar el permiso de ${ctx.tokenInSymbol}. No se envió ninguna transacción.`,
-        status: error.status,
-        withLink: false,
-      };
+      return { sub: `No se pudo revisar el permiso de ${sym}. No se envió ninguna transacción.`, status: error.status };
     case "requote": {
       const copy = quoteErrorCopy(error.status ?? 500);
-      return { sub: copy.body, status: copy.status, withLink: false };
+      return { sub: copy.body, status: copy.status };
     }
     case "swap-api":
-      return { sub: "Uniswap rechazó el swap." + noTxSuffix(error), status: error.status, withLink: false };
+      return { sub: "Uniswap rechazó el swap." + noTxSuffix(error), status: error.status };
     case "gasless":
-      return {
-        sub: "La cotización nueva es una ruta gasless (UniswapX), que esta versión todavía no ejecuta." + noTxSuffix(error),
-        withLink: false,
-      };
+      return { sub: "La cotización nueva es una ruta gasless (UniswapX), que esta versión todavía no ejecuta." + noTxSuffix(error) };
     case "reverted":
-      return { sub: `La transacción revirtió en ${chain}. Revisa el detalle en ${explorer}.`, withLink: true };
+      return { sub: `La transacción revirtió en ${chain}. Revisa el detalle en ${explorer}.` };
+    case "replaced":
+      return {
+        sub:
+          error.txKind === "approval"
+            ? `La aprobación se canceló o se reemplazó desde tu wallet: ${sym} sigue sin permiso.`
+            : "La transacción del swap se canceló o se reemplazó desde tu wallet: el swap no se hizo.",
+      };
     case "receipt-timeout":
       return {
         sub:
           error.txKind === "approval"
             ? `No llegó la confirmación de la aprobación a tiempo. Revísala en ${explorer}: si ya está confirmada, reintenta sin aprobar de nuevo.`
             : `No llegó la confirmación a tiempo. Puede que el swap ya esté confirmado: revísalo en ${explorer} antes de reintentar.`,
-        withLink: true,
       };
     case "offline":
-      return { sub: "Sin conexión. Revisa tu internet." + noTxSuffix(error), withLink: false };
+      return { sub: "Sin conexión. Revisa tu internet." + noTxSuffix(error) };
     case "network-changed":
-      return { sub: `Tu wallet cambió de red antes de este paso. Vuelve a ${chain} y reintenta.` + noTxSuffix(error), withLink: false };
+      return { sub: `Cambiaste de red en tu wallet durante el swap. Vuelve a ${chain} y reintenta.` + noTxSuffix(error) + approvalNote };
+    case "account-changed":
+      return { sub: "Cambiaste de cuenta en tu wallet durante el swap. Vuelve a la cuenta inicial y reintenta." + noTxSuffix(error) + approvalNote };
+    case "disconnected":
+      return { sub: "Tu wallet se desconectó durante el swap. Conéctala y reintenta." + noTxSuffix(error) + approvalNote };
     default:
-      return { sub: "Ocurrió un error inesperado. Revisa tu wallet antes de reintentar.", withLink: false };
+      return { sub: "Ocurrió un error inesperado. Revisa tu wallet antes de reintentar." };
   }
 }
 
@@ -124,7 +128,10 @@ export function buildStepper(state: SwapState, tokenOutSymbol: string): StepperM
   const sym = tokenIn.symbol;
   const done = step === "success";
   const errorRow = step === "error" ? (error?.row ?? null) : null;
-  const errorCopy = step === "error" && error ? swapErrorCopy(error, { chainId, tokenInSymbol: sym }) : null;
+  const errorCopy =
+    step === "error" && error
+      ? swapErrorCopy(error, { chainId, tokenInSymbol: sym, approvalMined: state.approval === "mined" })
+      : null;
 
   const approvalLink = state.approvalTxHash
     ? { href: getExplorerTxUrl(chainId, state.approvalTxHash), label: `Ver aprobación en ${explorer}` }
@@ -140,7 +147,8 @@ export function buildStepper(state: SwapState, tokenOutSymbol: string): StepperM
     sub: { text: errorCopy?.sub ?? "" },
     extra: [],
     status: errorCopy?.status,
-    link: errorCopy?.withLink ? link : undefined,
+    // Si esa fila ya mandó una transacción, el enlace queda: puede confirmarse igual.
+    link,
   });
 
   // ---- Fila 1: Aprobar

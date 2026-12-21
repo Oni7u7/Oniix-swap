@@ -19,6 +19,7 @@ import {
 } from "@/lib/format";
 import type { UseBalancesResult } from "@/lib/hooks/useBalances";
 import { fetchQuote, quoteQueryKey, useDebouncedQuote, type QuoteParams } from "@/lib/hooks/useDebouncedQuote";
+import { useIsPhone } from "@/lib/hooks/useMediaQuery";
 import { usePriceCurrent } from "@/lib/hooks/usePriceCurrent";
 import { buildStepper, quoteErrorCopy } from "@/lib/swap-copy";
 import type { TokenInfo } from "@/lib/tokens";
@@ -137,7 +138,8 @@ export function SwapPanel(props: SwapPanelProps) {
   }, [off, address, amountBase, sameToken, chainId, tokenIn.address, tokenOut.address, slippage]);
 
   const quote = useDebouncedQuote(quoteParams, { paused: locked });
-  const liveQuote = live ? quote.quote : null;
+  // Tras un refresco fallido TanStack conserva la cotización anterior: con error no se usa.
+  const liveQuote = live && quote.error === null ? quote.quote : null;
   const displayQuote: QuoteResponse | null = locked ? (swapState.executedQuote ?? quote.quote) : liveQuote;
   const gasless = displayQuote !== null && isUniswapXQuote(displayQuote);
   const outputRaw = useMemo(() => {
@@ -161,15 +163,23 @@ export function SwapPanel(props: SwapPanelProps) {
   // llega la nueva (el cambio de slippage pide otra cotización).
   const pairAmountKey = `${chainId}:${tokenIn.address}:${tokenOut.address}:${amountBase}`;
   const [slipBase, setSlipBase] = useState<{ key: string; outputRaw: bigint } | null>(null);
-  const readoutBase = classicReady && outputRaw !== null ? outputRaw : slipBase?.key === pairAmountKey ? slipBase.outputRaw : null;
-  const readoutText =
+  const readoutBase =
+    classicReady && outputRaw !== null
+      ? outputRaw
+      : quoting && slipBase?.key === pairAmountKey
+        ? slipBase.outputRaw
+        : null;
+  const readout: string | "loading" | null =
     readoutBase !== null
       ? `${formatTokenUnits(minOutput(readoutBase, slippage), tokenOut.decimals, tokenOut.symbol, { truncate: true })} ${tokenOut.symbol}`
-      : null;
+      : quoting
+        ? "loading"
+        : null;
 
   // Región QUOTE LIVE: una frase por cotización nueva (cambio de monto, par o slippage),
   // nunca en el refresco de 12 s. Patrón de React para "estado derivado de un cambio".
   const [announced, setAnnounced] = useState<{ key: string | null; text: string }>({ key: null, text: "" });
+  if (quote.quoteKey === null && announced.key !== null) setAnnounced({ key: null, text: "" });
   if (classicReady && quote.quoteKey && announced.key !== quote.quoteKey && outputText && minText) {
     setAnnounced({
       key: quote.quoteKey,
@@ -183,7 +193,7 @@ export function SwapPanel(props: SwapPanelProps) {
   const priceOut = usePriceCurrent(live ? tokenOut.symbol : null);
   const payUsd = live && amountValid && priceIn.data !== undefined ? formatUsd(Number(amountClean) * priceIn.data) : null;
   const recvUsd =
-    live && outputHuman !== null && !quoting && priceOut.data !== undefined ? formatUsd(Number(outputHuman) * priceOut.data) : null;
+    live && outputHuman !== null && !quoting && quoteError === null && priceOut.data !== undefined ? formatUsd(Number(outputHuman) * priceOut.data) : null;
 
   const balIn = balances.byAddress(tokenIn.address);
   const balOut = balances.byAddress(tokenOut.address);
@@ -217,7 +227,9 @@ export function SwapPanel(props: SwapPanelProps) {
     onSlippageChange(value);
   };
 
-  const [detailsOpen, setDetailsOpen] = useState(true);
+  const isPhone = useIsPhone();
+  const [detailsPref, setDetailsPref] = useState<boolean | null>(null);
+  const detailsOpen = detailsPref ?? !isPhone;
   const [rateInverted, setRateInverted] = useState(false);
   const [slipOpen, setSlipOpen] = useState(false);
   const [pickerSide, setPickerSide] = useState<PickerSide | null>(null);
@@ -270,6 +282,7 @@ export function SwapPanel(props: SwapPanelProps) {
 
   const handleSwap = async () => {
     if (isBusy || !address || !amountBase || !liveQuote || !quoteParams) return;
+    setSlipOpen(false);
     const params = quoteParams;
     const hash = await executeSwap({
       chainId,
@@ -283,6 +296,8 @@ export function SwapPanel(props: SwapPanelProps) {
             queryKey: quoteQueryKey(params),
             queryFn: () => fetchQuote(params),
             staleTime: 0,
+            // Sin conexión, fetch debe fallar ("Sin conexión") y no quedar en pausa.
+            networkMode: "always",
           });
           return { data };
         } catch (error) {
@@ -291,13 +306,20 @@ export function SwapPanel(props: SwapPanelProps) {
       },
     });
     if (hash) onSwapConfirmed();
-    else setDetailsOpen(false);
+    else setDetailsPref(false);
   };
 
-  // Al confirmar, el foco pasa a "Ver swap en {explorador}".
+  // Al confirmar, el foco pasa a "Ver swap en {explorador}"; con "Hacer otro swap", al monto.
+  const focusPayRef = useRef(false);
   useEffect(() => {
     if (success) ghostRef.current?.focus();
   }, [success]);
+  useEffect(() => {
+    if (live && focusPayRef.current) {
+      focusPayRef.current = false;
+      payInputRef.current?.focus();
+    }
+  }, [live]);
 
   /* ---------------------------------------------------------------- vista */
 
@@ -345,9 +367,21 @@ export function SwapPanel(props: SwapPanelProps) {
   else primary = { kind: "disabled", label: "Cotizando…" };
 
   const quoteErrorText = quoteError ? quoteErrorCopy(quoteError.status) : null;
+  const stepErrorKind = step === "error" ? swapState.error?.kind : undefined;
+  const stepCarriesQuoteError = stepErrorKind === "requote" || stepErrorKind === "offline";
   const gaslessRouting = gasless && displayQuote ? displayQuote.routing : null;
 
-  const payDescribedBy = [payUsd && live ? "pay-usd" : null, live && balIn && !balIn.error ? "pay-bal" : null]
+  const amountProblem =
+    live && amount !== "" && (!amountValid || amountBase === null)
+      ? "Ingresa un monto válido."
+      : insufficient
+        ? `Saldo insuficiente de ${tokenIn.symbol}.`
+        : null;
+  const payDescribedBy = [
+    payUsd && live ? "pay-usd" : null,
+    live && balIn && !balIn.error ? "pay-bal" : null,
+    amountProblem ? "pay-error" : null,
+  ]
     .filter(Boolean)
     .join(" ");
 
@@ -387,7 +421,7 @@ export function SwapPanel(props: SwapPanelProps) {
           value={slippage}
           onChange={changeSlippage}
           onClose={closeSlippage}
-          minReceived={readoutText}
+          minReceived={readout}
           triggerRef={slipBtnRef}
         />
       )}
@@ -413,6 +447,7 @@ export function SwapPanel(props: SwapPanelProps) {
               value={off ? "" : amount}
               disabled={off || locked}
               aria-describedby={payDescribedBy || undefined}
+              aria-invalid={amountProblem ? true : undefined}
               onChange={(e) => {
                 const next = normalizeAmountInput(e.target.value, tokenIn.decimals);
                 if (next !== null) changeAmount(next);
@@ -454,6 +489,9 @@ export function SwapPanel(props: SwapPanelProps) {
               />
             </div>
           )}
+          <span id="pay-error" className="sw-sr" aria-live="polite">
+            {amountProblem ?? ""}
+          </span>
         </div>
 
         {/* ---------- Invertir ---------- */}
@@ -530,6 +568,8 @@ export function SwapPanel(props: SwapPanelProps) {
                 <span id="receive-usd" className="sw-usd">
                   {`≈ ${recvUsd}`}
                 </span>
+              ) : quoting ? (
+                <span className="sw-skel" style={{ width: 96, height: 12 }} aria-hidden="true" />
               ) : (
                 <span />
               )}
@@ -541,10 +581,10 @@ export function SwapPanel(props: SwapPanelProps) {
 
       {/* Avisos de la cotización: región siempre montada (se anuncia al cambiar). */}
       <div role="status">
-        {live && quoteErrorText && (
+        {live && quoteErrorText && !stepCarriesQuoteError && (
           <Notice icon="error" title={quoteErrorText.title} body={quoteErrorText.body} micro={quoteErrorText.status !== undefined ? { label: "Código HTTP", value: String(quoteErrorText.status) } : undefined} />
         )}
-        {live && !quoteErrorText && gasless && (
+        {live && !quoteErrorText && gasless && stepErrorKind !== "gasless" && (
           <Notice
             icon="warning"
             title="Uniswap propone una ruta gasless (UniswapX)"
@@ -578,7 +618,7 @@ export function SwapPanel(props: SwapPanelProps) {
               className="sw-details-btn sw-hover"
               aria-expanded={detailsOpen}
               aria-controls="quote-details"
-              onClick={() => setDetailsOpen((v) => !v)}
+              onClick={() => setDetailsPref(!detailsOpen)}
             >
               Detalles<span className="sw-sr"> de la cotización</span>
               <ChevronDown />
@@ -619,6 +659,7 @@ export function SwapPanel(props: SwapPanelProps) {
             type="button"
             className="sw-textbtn"
             onClick={() => {
+              focusPayRef.current = true;
               reset();
               onNewSwap();
             }}
@@ -662,7 +703,9 @@ export function SwapPanel(props: SwapPanelProps) {
 
       {/* Regiones aria-live siempre montadas: cotización nueva y avance del swap. */}
       <p aria-live="polite" className="sw-sr">
-        {live ? announced.text : ""}
+        {/* Mientras dura el swap la frase no se vacía: si no, al terminar se reinsertaría y se
+            volvería a anunciar. Con el monto vacío (quoteKey null) queda vacía. */}
+        {!off && announced.key !== null && announced.key === quote.quoteKey ? announced.text : ""}
       </p>
       <p aria-live="polite" className="sw-sr">
         {stepper && showStepper ? stepper.live : ""}

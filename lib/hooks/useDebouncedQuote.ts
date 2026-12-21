@@ -113,6 +113,9 @@ export function useDebouncedQuote(params: QuoteParams | null, { paused = false }
     refetchOnWindowFocus: !paused,
     staleTime: 0,
     retry: false,
+    // Sin conexión TanStack pausaría la query (ni datos ni error: "Cotizando…" eterno).
+    // Con "always" el fetch corre, falla y la UI muestra "Sin conexión".
+    networkMode: "always",
   });
 
   // isFetching sin isLoading = refresco en segundo plano (ya había un quote en pantalla).

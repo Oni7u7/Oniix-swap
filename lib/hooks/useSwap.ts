@@ -3,8 +3,7 @@
 import { getAccount, getPublicClient, getWalletClient, switchChain } from "@wagmi/core";
 import { useCallback, useRef, useState } from "react";
 import { useConfig } from "wagmi";
-import { TransactionReceiptNotFoundError, WaitForTransactionReceiptTimeoutError } from "viem";
-import type { Address, Hash, TransactionReceipt } from "viem";
+import type { Address, Hash, ReplacementReturnType, TransactionReceipt } from "viem";
 import { RECEIPT_POLL_BACKOFF_MS, RECEIPT_WAIT_TIMEOUT_MS } from "@/lib/constants";
 import type { SupportedChainId } from "@/lib/chains";
 import { isUniswapPermitData, toSignTypedDataParams } from "@/lib/permit";
@@ -44,7 +43,15 @@ class ReceiptTimeoutError extends Error {
     super("receipt-timeout");
   }
 }
+/** La wallet canceló o reemplazó la transacción (mismo nonce, otra tx). */
+class TxReplacedError extends Error {
+  constructor(readonly txKind: TxKind) {
+    super("replaced");
+  }
+}
 class NetworkChangedError extends Error {}
+class AccountChangedError extends Error {}
+class DisconnectedError extends Error {}
 class GaslessRequoteError extends Error {}
 /** fetch() lanzó antes de obtener respuesta: sin conexión. */
 class OfflineError extends Error {}
@@ -58,41 +65,51 @@ async function pollReceiptWithBackoff(publicClient: ResolvedPublicClient, hash: 
     await sleep(delay);
     try {
       return await publicClient.getTransactionReceipt({ hash });
-    } catch (error) {
-      if (!(error instanceof TransactionReceiptNotFoundError)) throw error;
-      // Todavía no está indexada por este RPC — seguir reintentando.
+    } catch {
+      // Todavía no está indexada por este RPC, o el RPC tuvo un hipo (429, red): seguir.
     }
   }
   throw new ReceiptTimeoutError(txKind);
 }
 
+interface ReceiptCallbacks {
+  onSlowConfirmation?: () => void;
+  /** "Acelerar" en la wallet: la misma tx con otro gas y otro hash. */
+  onRepriced?: (hash: Hash) => void;
+}
+
 /**
- * waitForTransactionReceipt puede agotar su timeout contra un RPC lento/público aunque
- * la tx YA esté confirmada on-chain (visible en el explorador) — un timeout del cliente
- * NO es un fallo de la transacción. Si eso pasa, en vez de reportar error de una,
- * reintentamos getTransactionReceipt directo con backoff (2 min + 90 s en total) antes
- * de rendirnos. Solo se lanza un error real si la tx revirtió on-chain o si el polling
- * extendido se agota sin encontrar nada.
+ * waitForTransactionReceipt puede agotar su timeout (o fallar por un hipo del RPC) aunque
+ * la tx YA esté confirmada on-chain: un error del cliente NO es un fallo de la
+ * transacción. Si eso pasa, reintentamos getTransactionReceipt directo con backoff
+ * (2 min + 90 s en total) antes de rendirnos. Solo es un error real si la tx revirtió
+ * on-chain, si la wallet la canceló o reemplazó, o si el polling se agota sin nada.
  */
 async function waitForReceiptResilient(
   publicClient: ResolvedPublicClient,
   hash: Hash,
   txKind: TxKind,
-  onSlowConfirmation?: () => void
+  { onSlowConfirmation, onRepriced }: ReceiptCallbacks = {}
 ): Promise<TransactionReceipt> {
+  const replaced: { reason: string; hash: Hash } = { reason: "", hash };
   let receipt: TransactionReceipt;
   try {
     receipt = await publicClient.waitForTransactionReceipt({
       hash,
       confirmations: 1,
       timeout: RECEIPT_WAIT_TIMEOUT_MS,
+      onReplaced: (replacement: ReplacementReturnType) => {
+        replaced.reason = replacement.reason;
+        replaced.hash = replacement.transaction.hash;
+      },
     });
-  } catch (error) {
-    if (!(error instanceof WaitForTransactionReceiptTimeoutError)) throw error;
+  } catch {
     onSlowConfirmation?.();
     receipt = await pollReceiptWithBackoff(publicClient, hash, txKind);
   }
 
+  if (replaced.reason === "repriced") onRepriced?.(replaced.hash);
+  else if (replaced.reason) throw new TxReplacedError(txKind);
   if (receipt.status === "reverted") throw new ReceiptRevertedError(txKind);
   return receipt;
 }
@@ -124,9 +141,12 @@ export type SwapErrorKind =
   | "swap-api"
   | "gasless"
   | "reverted"
+  | "replaced"
   | "receipt-timeout"
   | "offline"
   | "network-changed"
+  | "account-changed"
+  | "disconnected"
   | "unknown";
 
 export interface SwapError {
@@ -274,9 +294,13 @@ export function useSwap() {
         executedQuote: currentQuote,
       });
 
-      // Antes de «Confirmar»: si el wallet cambió de red, se corta antes del paso siguiente.
+      // Antes de «Confirmar»: si la wallet cambió de red o de cuenta (o se desconectó), se
+      // corta antes del paso siguiente. La cotización y el calldata son de esta cuenta y red.
       const assertSameChain = () => {
-        if (getAccount(config).chainId !== chainId) throw new NetworkChangedError();
+        const account = getAccount(config);
+        if (account.status !== "connected") throw new DisconnectedError();
+        if (account.address?.toLowerCase() !== walletAddress.toLowerCase()) throw new AccountChangedError();
+        if (account.chainId !== chainId) throw new NetworkChangedError();
       };
 
       try {
@@ -296,7 +320,7 @@ export function useSwap() {
 
           if (approvalRes.data.approval) {
             setState((s) => ({ ...s, step: "approving", approval: "requested" }));
-            const walletClient = await getWalletClient(config, { chainId });
+            const walletClient = await getWalletClient(config, { chainId, account: walletAddress });
             const approval = approvalRes.data.approval as ApprovalTransaction;
             const approvalHash = await walletClient.sendTransaction({
               to: approval.to as Address,
@@ -308,9 +332,10 @@ export function useSwap() {
 
             const publicClient = getPublicClient(config, { chainId });
             if (!publicClient) throw new Error(`No hay public client configurado para chainId ${chainId}`);
-            await waitForReceiptResilient(publicClient, approvalHash, "approval", () =>
-              setState((s) => ({ ...s, isSlowConfirmation: true }))
-            );
+            await waitForReceiptResilient(publicClient, approvalHash, "approval", {
+              onSlowConfirmation: () => setState((s) => ({ ...s, isSlowConfirmation: true })),
+              onRepriced: (hash) => setState((s) => ({ ...s, approvalTxHash: hash })),
+            });
             setState((s) => ({ ...s, isSlowConfirmation: false, approval: "mined" }));
           } else {
             setState((s) => ({ ...s, approval: "not-needed" }));
@@ -318,8 +343,9 @@ export function useSwap() {
         }
 
         // Los quotes expiran en ~30s: nunca ejecutar con uno viejo, siempre re-pedir justo antes.
-        assertSameChain();
+        // La aprobación ya terminó: un corte desde acá es de la fila "Firmar".
         row = "sign";
+        assertSameChain();
         setState((s) => ({ ...s, step: "requoting" }));
         const { data: freshQuote, error: requoteError } = await refetchQuote();
         if (!freshQuote) throw new ApiStepError("requote", quoteErrorStatus(requoteError));
@@ -331,7 +357,7 @@ export function useSwap() {
         if (isUniswapPermitData(permitData)) {
           assertSameChain();
           setState((s) => ({ ...s, step: "signing-permit", usedPermit: true }));
-          const walletClient = await getWalletClient(config, { chainId });
+          const walletClient = await getWalletClient(config, { chainId, account: walletAddress });
           signature = await walletClient.signTypedData(toSignTypedDataParams(permitData));
         }
 
@@ -347,7 +373,7 @@ export function useSwap() {
 
         assertSameChain();
         setState((s) => ({ ...s, step: "signing-swap" }));
-        const walletClient = await getWalletClient(config, { chainId });
+        const walletClient = await getWalletClient(config, { chainId, account: walletAddress });
         const swap = swapRes.data.swap as SwapTransaction;
         const swapHash = await walletClient.sendTransaction({
           to: swap.to as Address,
@@ -361,9 +387,10 @@ export function useSwap() {
         // Durante «Confirmar» se sigue consultando la red original aunque el wallet cambie.
         const publicClient = getPublicClient(config, { chainId });
         if (!publicClient) throw new Error(`No hay public client configurado para chainId ${chainId}`);
-        await waitForReceiptResilient(publicClient, swapHash, "swap", () =>
-          setState((s) => ({ ...s, isSlowConfirmation: true }))
-        );
+        await waitForReceiptResilient(publicClient, swapHash, "swap", {
+          onSlowConfirmation: () => setState((s) => ({ ...s, isSlowConfirmation: true })),
+          onRepriced: (hash) => setState((s) => ({ ...s, swapTxHash: hash })),
+        });
 
         setState((s) => ({ ...s, isSlowConfirmation: false, step: "success" }));
         return swapHash;
@@ -390,10 +417,15 @@ function classifySwapError(error: unknown, activeRow: StepRow, txSent: boolean):
   if (error instanceof ReceiptRevertedError) {
     return { kind: "reverted", row: error.txKind === "approval" ? "approve" : "confirm", txKind: error.txKind, txSent };
   }
+  if (error instanceof TxReplacedError) {
+    return { kind: "replaced", row: error.txKind === "approval" ? "approve" : "confirm", txKind: error.txKind, txSent };
+  }
   if (error instanceof ReceiptTimeoutError) {
     return { kind: "receipt-timeout", row: error.txKind === "approval" ? "approve" : "confirm", txKind: error.txKind, txSent };
   }
   if (error instanceof NetworkChangedError) return { kind: "network-changed", row: activeRow, txSent };
+  if (error instanceof AccountChangedError) return { kind: "account-changed", row: activeRow, txSent };
+  if (error instanceof DisconnectedError) return { kind: "disconnected", row: activeRow, txSent };
   if (error instanceof GaslessRequoteError) return { kind: "gasless", row: "sign", txSent };
   if (error instanceof OfflineError) return { kind: "offline", row: activeRow, txSent };
   if (isUserRejection(error)) return { kind: "rejected", row: activeRow, txSent };

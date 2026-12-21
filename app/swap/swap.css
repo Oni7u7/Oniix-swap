@@ -1866,13 +1866,34 @@ html[data-motion="reduced"] .sw-ring__fill {
   }
 }
 
-/* Modo de alto contraste forzado: los indicadores siguen visibles */
+/* Modo de alto contraste forzado: el sistema borra los fondos, así que las barras del
+   stepper pasan a bordes (con !important para ganarle a los estados) y los botones
+   rellenos ganan un borde. */
 @media (forced-colors: active) {
-  .sw-stepper__bar {
-    background: CanvasText;
+  .sw-stepper__bar,
+  .sw-stepper__bar[data-state] {
+    height: 0;
+    background: none !important;
+    border-top: 2px solid GrayText;
+  }
+  .sw-stepper__bar[data-state="active"] {
+    border-top-color: Highlight;
+  }
+  .sw-stepper__bar[data-state="done"],
+  .sw-stepper__bar[data-state="skipped"] {
+    border-top-color: CanvasText;
+  }
+  .sw-stepper__bar[data-state="error"] {
+    border-top: 2px dashed CanvasText;
+  }
+  .sw-primary {
+    border: 1px solid ButtonText;
   }
   .sw-primary:disabled,
   .sw-primary[aria-disabled="true"] {
-    border: 1px solid GrayText;
+    border-color: GrayText;
+  }
+  .sw-spinner-dot {
+    background: Highlight;
   }
 }

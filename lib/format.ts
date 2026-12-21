@@ -147,11 +147,17 @@ export function formatSlippage(value: number): string {
   return fmt({ maximumFractionDigits: 2 }, value) + NBSP + "%";
 }
 
-/** Precio de referencia (USD sin prefijo): 2 decimales; bajo 1, 4 cifras significativas. */
+/** Precio de referencia (USD sin prefijo): 2 decimales; bajo 1, 4 cifras significativas ("0.2000", "0.06009"). */
 export function formatPrice(value: number): string {
   if (!Number.isFinite(value)) return "—";
   if (Math.abs(value) >= 1) return fmt({ minimumFractionDigits: 2, maximumFractionDigits: 2 }, value);
-  return fmt({ minimumFractionDigits: 2, maximumSignificantDigits: 4, roundingPriority: "morePrecision" }, value);
+  if (value === 0) return "0.00";
+  return fmt({ minimumSignificantDigits: 4, maximumSignificantDigits: 4 }, value);
+}
+
+/** Cifras significativas de un número ya formateado ("0.0326" → 3, "1,705.44" → 6). */
+function significantDigits(formatted: string): number {
+  return formatted.replace(/[^\d]/g, "").replace(/^0+/, "").length;
 }
 
 /** Valor de una tasa con la regla del token en que está expresada, nunca con menos de 4 cifras significativas. */
@@ -161,7 +167,10 @@ export function formatRateValue(rate: number, symbol: string): string {
     if (rate >= 100) return fmt({ minimumFractionDigits: 2, maximumFractionDigits: 2 }, rate);
     return fmt({ minimumSignificantDigits: 4, maximumSignificantDigits: 4 }, rate);
   }
-  return formatTokenAmount(rate, symbol);
+  const out = formatTokenAmount(rate, symbol);
+  if (out.startsWith("<") || significantDigits(out) >= 4) return out;
+  // "1 ETH = 0.5000 WETH", "1 ETH = 0.03260 cbBTC": la tasa nunca baja de 4 cifras significativas.
+  return fmt({ minimumSignificantDigits: 4, maximumSignificantDigits: 4 }, rate);
 }
 
 /** "1 ETH = 3,410.87 USDC" a partir de dos montos humanos (strings exactos). */

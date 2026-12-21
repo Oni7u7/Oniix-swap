@@ -13,8 +13,11 @@ interface SlippagePopoverProps {
   onChange: (value: number) => void;
   /** returnFocus: Esc y la X devuelven el foco al botón; un clic afuera no lo roba. */
   onClose: (returnFocus: boolean) => void;
-  /** "1,696.90 USDC", o null si no hay una cotización clásica del mismo par y monto. */
-  minReceived: string | null;
+  /**
+   * "1,696.90 USDC"; "loading" mientras llega la cotización nueva sin una anterior del mismo
+   * par y monto; null si no hay cotización clásica.
+   */
+  minReceived: string | "loading" | null;
   triggerRef: RefObject<HTMLButtonElement | null>;
 }
 
@@ -74,6 +77,12 @@ export function SlippagePopover({ value, onChange, onClose, minReceived, trigger
       aria-labelledby="slip-title"
       aria-describedby="slip-help"
       className="sw-slip"
+      onBlur={(e) => {
+        // Si el foco se va a otro control fuera del popover (Tab), se cierra: nada queda
+        // tapado y no vuelve a robar el foco después. Un clic en zona no enfocable no cuenta.
+        const next = e.relatedTarget as Node | null;
+        if (next && !e.currentTarget.contains(next) && next !== triggerRef.current) onClose(false);
+      }}
       onKeyDown={(e) => {
         if (e.key === "Escape") {
           e.stopPropagation();
@@ -165,7 +174,18 @@ export function SlippagePopover({ value, onChange, onClose, minReceived, trigger
 
       <dl className="sw-slip__readout">
         <dt>Mínimo a recibir</dt>
-        <dd>{minReceived ?? "—"}</dd>
+        <dd>
+          {minReceived === "loading" ? (
+            <span className="sw-skel" style={{ display: "inline-block", width: 96, height: 12 }} aria-hidden="true" />
+          ) : minReceived === null ? (
+            <>
+              <span aria-hidden="true">—</span>
+              <span className="sw-sr">sin cotización</span>
+            </>
+          ) : (
+            minReceived
+          )}
+        </dd>
       </dl>
     </div>
   );

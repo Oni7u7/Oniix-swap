@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { mainnet } from "viem/chains";
 import { useAccount, useChainId } from "wagmi";
 import { CHAIN_METADATA, isSupportedChainId, type SupportedChainId } from "@/lib/chains";
 import { DEFAULT_SLIPPAGE_PERCENT } from "@/lib/constants";
 import { isStableSymbol } from "@/lib/format";
-import { useBalances } from "@/lib/hooks/useBalances";
+import { useBalances, type UseBalancesResult } from "@/lib/hooks/useBalances";
 import { useMounted } from "@/lib/hooks/useMounted";
 import { getTokensForChain, type TokenInfo } from "@/lib/tokens";
 import { BalancesSection } from "./BalancesSection";
@@ -48,16 +48,19 @@ export function SwapWorkspace() {
   const walletSupported = connected && accountChainId !== undefined && isSupportedChainId(accountChainId);
   const offReason: OffReason = connected && !walletSupported ? "unsupported" : "disconnected";
   const locked = session.isBusy || session.state.step === "success";
+  const errored = session.state.step === "error";
 
   // Red efectiva: la del wallet si está soportada; sin wallet (o con una red no soportada),
-  // la de wagmi (Ethereum hasta que el visitante elija otra). Durante un swap se mantiene
-  // la red en la que corre, aunque el wallet cambie.
+  // la de wagmi (Ethereum hasta que el visitante elija otra). Durante un swap, y mientras
+  // su error está en pantalla, se mantiene la red en la que corrió aunque el wallet cambie:
+  // así se lee el aviso ("Vuelve a Base y reintenta") y reintentar vuelve a esa red.
   const liveChainId: SupportedChainId = walletSupported
     ? (accountChainId as SupportedChainId)
     : isSupportedChainId(configChainId)
       ? configChainId
       : mainnet.id;
-  const chainId: SupportedChainId = locked && session.state.chainId ? session.state.chainId : liveChainId;
+  const chainId: SupportedChainId =
+    (locked || errored) && session.state.chainId ? session.state.chainId : liveChainId;
 
   const [pair, setPair] = useState<Pair>(() => defaultPair(chainId));
   const [amount, setAmount] = useState("");
@@ -72,14 +75,22 @@ export function SwapWorkspace() {
     setAmount("");
   }
 
-  // Cambiar de red después de un swap con error también quita el stepper.
+  // Con un error en pantalla, si la wallet cambia de red DESPUÉS, el usuario siguió de
+  // largo: se quita el stepper y el panel sigue a la red nueva. (Un cambio de red que
+  // causó el error ya ocurrió antes de que el error aparezca, así que no lo borra.)
   const { reset } = session;
-  const errored = session.state.step === "error";
+  const errorChainRef = useRef<SupportedChainId | null>(null);
   useEffect(() => {
-    if (errored) reset();
-    // Solo al cambiar de red.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chainId]);
+    if (!errored) {
+      errorChainRef.current = null;
+      return;
+    }
+    if (errorChainRef.current === null) {
+      errorChainRef.current = liveChainId;
+      return;
+    }
+    if (errorChainRef.current !== liveChainId) reset();
+  }, [errored, liveChainId, reset]);
 
   const tokens = useMemo(() => getTokensForChain(chainId), [chainId]);
   const tokenIn: TokenInfo = tokens.find((t) => t.address === pair.tokenIn) ?? tokens[0]!;
@@ -92,6 +103,8 @@ export function SwapWorkspace() {
   const baseToken = inStable !== outStable ? (inStable ? tokenOut : tokenIn) : tokenOut;
   const otherToken = !inStable && !outStable ? (baseToken === tokenOut ? tokenIn : tokenOut) : null;
   const pairKey = `${chainId}:${tokenIn.address}:${tokenOut.address}`;
+  // "Ver {otro}" vuelve al token por defecto cuando cambia el par o la red.
+  if (altFor !== null && altFor !== pairKey) setAltFor(null);
   const showAlt = otherToken !== null && altFor === pairKey;
   const chartToken = showAlt && otherToken ? otherToken : baseToken;
   const chartAlt = otherToken ? (showAlt ? baseToken : otherToken) : null;
@@ -99,9 +112,22 @@ export function SwapWorkspace() {
   const mode: PanelMode = locked ? "locked" : connected && walletSupported ? "live" : "off";
 
   const selectToken = (side: PickerSide, token: TokenInfo) => {
+    if (token.address === (side === "pay" ? pair.tokenIn : pair.tokenOut)) return;
     setPair((p) => (side === "pay" ? { ...p, tokenIn: token.address } : { ...p, tokenOut: token.address }));
-    setAmount("");
+    // El monto se conserva; si el token nuevo tiene menos decimales, se recorta.
+    if (side === "pay") {
+      setAmount((a) => {
+        const [int, frac = ""] = a.split(".");
+        if (frac.length <= token.decimals) return a;
+        return token.decimals > 0 ? `${int}.${frac.slice(0, token.decimals)}` : int!;
+      });
+    }
   };
+
+  // Los saldos son de la red del wallet; si el panel sigue en la red del swap (por un
+  // error), no se mezclan saldos de otra red.
+  const panelBalances: UseBalancesResult =
+    balances.chainId === chainId ? balances : { ...balances, balances: [], byAddress: () => undefined };
 
   return (
     <div className="sw-grid">
@@ -115,7 +141,7 @@ export function SwapWorkspace() {
         tokenOut={tokenOut}
         amount={amount}
         slippage={slippage}
-        balances={balances}
+        balances={panelBalances}
         onAmountChange={setAmount}
         onSlippageChange={setSlippage}
         onSelectToken={selectToken}

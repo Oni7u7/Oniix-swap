@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   formatPercentChange,
+  formatPrice,
   formatRate,
   formatSlippage,
   formatTokenAmount,
@@ -121,6 +122,14 @@ describe("other display formats", () => {
     expect(formatRate("0.5", "1705.435", "ETH", "USDC")).toBe("1 ETH = 3,410.87 USDC");
     expect(formatRate("1705.435", "0.5", "USDC", "ETH")).toBe("1 USDC = 0.0002932 ETH");
     expect(formatRate("100", "99.98", "DAI", "USDC")).toBe("1 DAI = 0.9998 USDC");
+    expect(formatRate("1", "0.5", "ETH", "WETH")).toBe("1 ETH = 0.5000 WETH");
+    expect(formatRate("1", "0.0326", "ETH", "cbBTC")).toBe("1 ETH = 0.03260 cbBTC");
+  });
+
+  it("formats sub-dollar reference prices with 4 significant digits", () => {
+    expect(formatPrice(0.2)).toBe("0.2000");
+    expect(formatPrice(0.06009)).toBe("0.06009");
+    expect(formatPrice(3412.578)).toBe("3,412.58");
   });
 
   it("shortens hashes", () => {
